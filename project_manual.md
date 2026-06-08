@@ -15,7 +15,7 @@ CITYWALK 城市文化探索与路线信息管理系统是一个面向城市文�
 ### 1.2 设计理念
 
 - **聚焦核心**：3大功能模块，围绕路线展示和评价
-- **清晰的数据设计**：6个核心实体，关系明确
+- **清晰的数据设计**：10个核心实体，关系明确
 - **技术突破点**：路线-POI有序关联，地图可视化展现
 - **可扩展性**：为二期功能留下扩展空间
 
@@ -113,7 +113,7 @@ CITYWALK 城市文化探索与路线信息管理系统是一个面向城市文�
 
 ```
 系统定期统计：
-- 每条路线的 view_count（浏览量）
+- 每条路线的 view_count（浏览量，由 Route_View_Log 浏览记录统计得到）
 - 每条路线的 collect_count（收藏数）
 - 每个POI的 visit_count（被访问次数）
 - 平均评分 avg_rating
@@ -299,6 +299,22 @@ CITYWALK 城市文化探索与路线信息管理系统是一个面向城市文�
 
 ---
 
+#### 实体 10：路线浏览记录（Route_View_Log）✨ 新增
+
+| 属性       | 类型        | 说明                           |
+| ---------- | ----------- | ------------------------------ |
+| view_id    | INT         | 浏览记录编号（主键，自增）     |
+| route_id   | INT         | 被浏览路线ID（外键）           |
+| user_id    | INT         | 浏览用户ID（外键，可为空）     |
+| ip_address | VARCHAR(45) | 访问IP地址，兼容IPv4和IPv6     |
+| view_time  | TIMESTAMP   | 浏览时间                       |
+
+**设计说明**：
+- ✨ 将“浏览路线”建模为独立用户行为记录，而不是把 `view_count` 直接存入 Route 表
+- 支持匿名用户浏览，因此 `user_id` 可为空
+- `view_count` 通过统计视图动态计算，既能满足热度排序需求，又避免在 Route 表中保存衍生字段
+- 后续可扩展用户行为分析，例如路线访问趋势、热门城市、用户活跃度等
+
 ### 4.2 核心实体关系设计
 
 #### 关系总览（3NF优化版）
@@ -308,7 +324,8 @@ User (1) ──创建── (N) Route ──属于── Theme
          ├─评价→ (N) Review          └──属于── City
          └─收藏→ (N) User_Collection    ├─包含── (N) Route_POI
                                        ├─评价← (N) Review
-                                       └─收藏← (N) User_Collection
+                                       ├─收藏← (N) User_Collection
+                                       └─浏览← (N) Route_View_Log
 
 POI ──属于── Category
     ──属于── City
@@ -322,6 +339,7 @@ POI ──属于── Category
 - **Route-POI**（M:N）：通过`Route_POI`中间表实现，**且有序**
 - **Route-Review**（1:N）：一条路线可有多个评价，**唯一约束** `(user_id, route_id)`
 - **Route-User_Collection**（N:N）：多个用户可收藏同一路线，**唯一约束** `(user_id, route_id)`
+- **Route-Route_View_Log**（1:N）✨：一条路线可产生多条浏览记录，通过日志统计浏览量
 - **POI-Category**（N:1）✨：多个POI属于同一分类（消除重复）
 - **POI-City**（N:1）✨：多个POI可在同一城市（消除重复）
 
@@ -334,7 +352,7 @@ POI ──属于── Category
 
 **3NF优化的价值**：
 - ✨ 通过维度表（Theme、Category、City）消除数据冗余
-- ✨ 删除衍生数据（view_count、collect_count、avg_rating、visit_count）
+- ✨ 删除衍生数据（view_count、collect_count、avg_rating、visit_count），其中 view_count 由 Route_View_Log 统计得到
 - ✨ 通过视图和查询动态计算统计数据，确保数据一致性
 - ✨ 提高数据完整性和可维护性
 
@@ -355,15 +373,16 @@ CREATE VIEW Route_Stats AS
 SELECT 
     r.route_id,
     r.route_name,
+    COUNT(DISTINCT rvl.view_id) AS view_count,
     COUNT(DISTINCT uc.collection_id) AS collect_count,
     COUNT(DISTINCT rev.review_id) AS review_count,
     COALESCE(AVG(rev.rating), 0) AS avg_rating,
     COALESCE(MIN(rev.rating), 0) AS min_rating,
     COALESCE(MAX(rev.rating), 0) AS max_rating
 FROM Route r
+LEFT JOIN Route_View_Log rvl ON r.route_id = rvl.route_id
 LEFT JOIN User_Collection uc ON r.route_id = uc.route_id
 LEFT JOIN Review rev ON r.route_id = rev.route_id
-WHERE uc.collection_id IS NOT NULL OR rev.review_id IS NOT NULL
 GROUP BY r.route_id;
 ```
 
@@ -375,6 +394,7 @@ SELECT
     r.route_name,
     t.theme_name,
     c.city_name,
+    rs.view_count,
     rs.collect_count,
     rs.avg_rating
 FROM Route r
@@ -382,7 +402,7 @@ JOIN Theme t ON r.theme_id = t.theme_id
 JOIN City c ON r.city_id = c.city_id
 JOIN Route_Stats rs ON r.route_id = rs.route_id
 WHERE r.status = 'published'
-ORDER BY rs.avg_rating DESC, rs.collect_count DESC
+ORDER BY rs.view_count DESC, rs.avg_rating DESC, rs.collect_count DESC
 LIMIT 10;
 ```
 
@@ -445,18 +465,19 @@ ORDER BY rop.sequence_order ASC;
 ### 5.3 热度计算与推荐支持
 
 系统记录路线的关键指标：
-- `view_count`：浏览量
-- `collect_count`：收藏数  
-- `avg_rating`：平均评分
+- `view_count`：浏览量，由 `Route_View_Log` 统计得到
+- `collect_count`：收藏数，由 `User_Collection` 统计得到
+- `avg_rating`：平均评分，由 `Review` 统计得到
 
 基于这些指标可以计算热度分数：
 ```sql
 SELECT 
-    route_id, 
-    route_name,
-    view_count * 0.3 + collect_count * 0.5 + (avg_rating * 100) * 0.2 AS popularity_score
-FROM Route
-WHERE status = 'published'
+    r.route_id, 
+    r.route_name,
+    rs.view_count * 0.3 + rs.collect_count * 0.5 + (rs.avg_rating * 100) * 0.2 AS popularity_score
+FROM Route r
+JOIN Route_Stats rs ON r.route_id = rs.route_id
+WHERE r.status = 'published'
 ORDER BY popularity_score DESC;
 ```
 
@@ -581,13 +602,13 @@ WHERE r.route_id = ? AND r.status = 'published'
 ORDER BY rop.sequence_order ASC;
 
 -- 2. 查询热门路线排行（通过Route_Stats视图）
-SELECT r.*, t.theme_name, c.city_name, rs.collect_count, rs.avg_rating
+SELECT r.*, t.theme_name, c.city_name, rs.view_count, rs.collect_count, rs.avg_rating
 FROM Route r
 JOIN Theme t ON r.theme_id = t.theme_id
 JOIN City c ON r.city_id = c.city_id
 JOIN Route_Stats rs ON r.route_id = rs.route_id
 WHERE r.status = 'published'
-ORDER BY rs.avg_rating DESC, rs.collect_count DESC
+ORDER BY rs.view_count DESC, rs.avg_rating DESC, rs.collect_count DESC
 LIMIT 10;
 
 -- 3. 计算某路线的平均评分（确保一致性）
@@ -652,7 +673,7 @@ ORDER BY poi_count DESC;
 
 通过**精简功能、聚焦核心、明确突破点、满足范式要求**，本方案优化为：
 
-- ✨ **概念清晰**：9个核心实体（含3个新维度表），功能一目了然
+- ✨ **概念清晰**：10个核心实体（含3个维度表和1个浏览记录表），功能一目了然
 - 🎯 **设计精妙**：Route_POI有序关联表 + 维度表标准化 + 统计视图
 - 📊 **课程价值高**：
   - 满足第三范式（3NF）要求
@@ -665,6 +686,7 @@ ORDER BY poi_count DESC;
 
 **3NF优化亮点**：
 - 新增Theme、Category、City维度表，消除字符串重复
+- 新增Route_View_Log浏览记录表，将浏览量建模为可统计的用户行为
 - 删除衍生字段（view_count、collect_count、avg_rating、visit_count）
 - 通过Route_Stats和POI_Stats视图实现统计数据的动态计算
 - 添加唯一约束确保Review和User_Collection的数据完整性
