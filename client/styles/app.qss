@@ -1,0 +1,77 @@
+QWidget {
+    font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 14px;
+}
+
+QMainWindow {
+    background: #f6f7f9;
+}
+
+QFrame#sidebar {
+    background: #20242b;
+}
+
+QLabel#appTitle {
+    color: #ffffff;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+QLabel#mutedText {
+    color: #6b7280;
+}
+
+QPushButton {
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    padding: 8px 12px;
+    background: #ffffff;
+}
+
+QPushButton:hover {
+    background: #eef2ff;
+    border-color: #818cf8;
+}
+
+QPushButton#primaryButton {
+    background: #2563eb;
+    color: #ffffff;
+    border-color: #2563eb;
+}
+
+QPushButton#primaryButton:hover {
+    background: #1d4ed8;
+}
+
+QPushButton#navButton {
+    color: #f9fafb;
+    background: transparent;
+    border: none;
+    text-align: left;
+    padding: 10px 14px;
+}
+
+QPushButton#navButton:hover {
+    background: #374151;
+}
+
+QListWidget, QTableWidget, QTextEdit {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+}
+
+QLineEdit, QComboBox {
+    background: #ffffff;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    padding: 7px 9px;
+}
+
+QHeaderView::section {
+    background: #f3f4f6;
+    padding: 6px;
+    border: none;
+    border-bottom: 1px solid #e5e7eb;
+    font-weight: 600;
+}
