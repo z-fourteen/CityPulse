@@ -42,6 +42,8 @@ def main():
 
     reviews = assert_non_empty(review_service.list_route_reviews(route_id), "review_service.list_route_reviews")
     collections = assert_non_empty(collection_service.list_user_collections(1), "collection_service.list_user_collections")
+    if not collection_service.is_collected(1, collections[0]["route_id"]):
+        raise AssertionError("collection_service.is_collected returned False for an existing collection")
     top_routes = assert_non_empty(stats_service.get_top_routes(3), "stats_service.get_top_routes")
     top_pois = assert_non_empty(stats_service.get_top_pois(3), "stats_service.get_top_pois")
 
@@ -56,6 +58,7 @@ def main():
     print(f"Category POIs: {len(category_pois)}")
     print(f"Reviews: {len(reviews)}")
     print(f"Collections: {len(collections)}")
+    print("Collection status check: ok")
     print(f"Top routes: {len(top_routes)}")
     print(f"Top POIs: {len(top_pois)}")
 

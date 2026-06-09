@@ -13,6 +13,8 @@ from PyQt6.QtWidgets import (
 )
 
 from citywalk_backend.services.route_service import RouteService
+from citywalk_backend.services.collection_service import CollectionService
+from citywalk_backend.services.review_service import ReviewService
 
 from client.widgets.route_detail_widget import RouteDetailWidget
 
@@ -22,7 +24,10 @@ class RouteListWidget(QWidget):
         super().__init__(parent)
         self.current_user = current_user
         self.route_service = RouteService()
+        self.collection_service = CollectionService()
+        self.review_service = ReviewService()
         self.routes = []
+        self.current_route_id = None
         self._build_ui()
         self.load_routes()
 
@@ -60,6 +65,9 @@ class RouteListWidget(QWidget):
         self.table.horizontalHeader().setStretchLastSection(True)
 
         self.detail = RouteDetailWidget()
+        self.detail.favorite_toggled.connect(self._toggle_favorite)
+        self.detail.review_submitted.connect(self._submit_review)
+        self.detail.refresh_requested.connect(self._refresh_current_route)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         left = QWidget()
@@ -109,6 +117,10 @@ class RouteListWidget(QWidget):
             return
         row = selected[0].row()
         route_id = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        self.current_route_id = route_id
+        self._load_route_detail(route_id)
+
+    def _load_route_detail(self, route_id):
         try:
             data = self.route_service.get_route_detail(
                 route_id,
@@ -116,6 +128,49 @@ class RouteListWidget(QWidget):
                 ip_address="127.0.0.1",
                 record_view=True,
             )
-            self.detail.show_route(data)
+            is_collected = self.collection_service.is_collected(self.current_user["user_id"], route_id)
+            self.detail.show_route(data, is_collected=is_collected)
         except Exception as exc:
             QMessageBox.critical(self, "Load detail failed", str(exc))
+
+    def _refresh_current_route(self):
+        if self.current_route_id is None:
+            return
+        self._load_route_detail(self.current_route_id)
+        self.load_routes()
+
+    def _toggle_favorite(self):
+        if self.current_route_id is None:
+            return
+        try:
+            if self.detail.is_collected:
+                affected = self.collection_service.cancel_collection(
+                    self.current_user["user_id"],
+                    self.current_route_id,
+                )
+                message = "Favorite canceled." if affected else "This route was not in favorites."
+            else:
+                affected = self.collection_service.collect_route(
+                    self.current_user["user_id"],
+                    self.current_route_id,
+                )
+                message = "Route favorited." if affected else "This route is already in favorites."
+            QMessageBox.information(self, "Favorite", message)
+            self._refresh_current_route()
+        except Exception as exc:
+            QMessageBox.critical(self, "Favorite failed", str(exc))
+
+    def _submit_review(self, rating, comment):
+        if self.current_route_id is None:
+            return
+        try:
+            self.review_service.submit_review(
+                self.current_user["user_id"],
+                self.current_route_id,
+                rating,
+                comment,
+            )
+            QMessageBox.information(self, "Review", "Review submitted.")
+            self._refresh_current_route()
+        except Exception as exc:
+            QMessageBox.critical(self, "Review failed", str(exc))

@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 )
 
 from client.style_loader import load_styles
+from client.widgets.collection_widget import CollectionWidget
 from client.widgets.route_list_widget import RouteListWidget
 from client.widgets.stats_widget import StatsWidget
 
@@ -36,9 +37,11 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
 
         self.route_list_widget = RouteListWidget(self.current_user)
+        self.collection_widget = CollectionWidget(self.current_user)
         self.stats_widget = StatsWidget()
 
         self.stack.addWidget(self.route_list_widget)
+        self.stack.addWidget(self.collection_widget)
         self.stack.addWidget(self.stats_widget)
 
         root_layout.addWidget(sidebar)
@@ -76,9 +79,13 @@ class MainWindow(QMainWindow):
         route_button.setObjectName("navButton")
         route_button.clicked.connect(lambda: self.stack.setCurrentIndex(0))
 
+        collection_button = QPushButton("My Collections")
+        collection_button.setObjectName("navButton")
+        collection_button.clicked.connect(lambda: self.stack.setCurrentIndex(1))
+
         stats_button = QPushButton("Hot Stats")
         stats_button.setObjectName("navButton")
-        stats_button.clicked.connect(lambda: self.stack.setCurrentIndex(1))
+        stats_button.clicked.connect(lambda: self.stack.setCurrentIndex(2))
 
         layout = QVBoxLayout(sidebar)
         layout.setContentsMargins(18, 22, 18, 22)
@@ -87,6 +94,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(user)
         layout.addSpacing(18)
         layout.addWidget(route_button)
+        layout.addWidget(collection_button)
         layout.addWidget(stats_button)
         layout.addStretch()
 

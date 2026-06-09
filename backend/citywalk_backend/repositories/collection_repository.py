@@ -27,6 +27,18 @@ class CollectionRepository:
             cursor.execute(sql, (user_id,))
             return cursor.fetchall()
 
+    def is_collected(self, user_id, route_id):
+        sql = """
+            SELECT 1 AS `exists_flag`
+            FROM `User_Collection`
+            WHERE `user_id` = %s
+              AND `route_id` = %s
+            LIMIT 1
+        """
+        with get_cursor() as cursor:
+            cursor.execute(sql, (user_id, route_id))
+            return cursor.fetchone() is not None
+
     def add(self, user_id, route_id):
         sql = """
             INSERT INTO `User_Collection` (`user_id`, `route_id`)
