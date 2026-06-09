@@ -1,4 +1,6 @@
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QAction, QKeySequence
+from PyQt6.QtWidgets import QApplication
 from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -10,6 +12,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from client.style_loader import load_styles
 from client.widgets.route_list_widget import RouteListWidget
 from client.widgets.stats_widget import StatsWidget
 
@@ -21,6 +24,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("CITYWALK Client")
         self.resize(1180, 760)
         self._build_ui()
+        self._bind_shortcuts()
 
     def _build_ui(self):
         root = QWidget()
@@ -41,6 +45,20 @@ class MainWindow(QMainWindow):
         root_layout.addWidget(self.stack, 1)
 
         self.setCentralWidget(root)
+        self.statusBar().showMessage("Ready")
+
+    def _bind_shortcuts(self):
+        reload_style_action = QAction("Reload Style", self)
+        reload_style_action.setShortcut(QKeySequence("Ctrl+R"))
+        reload_style_action.triggered.connect(self.reload_styles)
+        self.addAction(reload_style_action)
+
+    def reload_styles(self):
+        loaded = load_styles(QApplication.instance())
+        if loaded:
+            self.statusBar().showMessage("Style reloaded", 1800)
+        else:
+            self.statusBar().showMessage("Style file not found", 1800)
 
     def _build_sidebar(self):
         sidebar = QFrame()
