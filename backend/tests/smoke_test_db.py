@@ -1,13 +1,5 @@
-from pathlib import Path
-import sys
-
-
-BACKEND_DIR = Path(__file__).resolve().parents[1]
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
-
-from app.core.config import db_config
-from app.db.connection import get_connection, ping_database
+﻿from citywalk_backend.core.config import db_config
+from citywalk_backend.db.connection import get_connection, ping_database
 
 
 def fetch_one(cursor, sql, params=None):
@@ -68,3 +60,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

@@ -1,17 +1,9 @@
-from pathlib import Path
-import sys
-
-
-BACKEND_DIR = Path(__file__).resolve().parents[1]
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
-
-from app.services.auth_service import AuthService
-from app.services.collection_service import CollectionService
-from app.services.poi_service import POIService
-from app.services.review_service import ReviewService
-from app.services.route_service import RouteService
-from app.services.stats_service import StatsService
+﻿from citywalk_backend.services.auth_service import AuthService
+from citywalk_backend.services.collection_service import CollectionService
+from citywalk_backend.services.poi_service import POIService
+from citywalk_backend.services.review_service import ReviewService
+from citywalk_backend.services.route_service import RouteService
+from citywalk_backend.services.stats_service import StatsService
 
 
 def assert_non_empty(value, name):
@@ -70,3 +62,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

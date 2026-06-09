@@ -1,15 +1,7 @@
-from contextlib import contextmanager
-from pathlib import Path
-import sys
-
-
-BACKEND_DIR = Path(__file__).resolve().parents[1]
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
-
-from app.db.connection import get_connection
-from app.services import route_service as route_service_module
-from app.services.route_service import RouteService
+﻿from contextlib import contextmanager
+from citywalk_backend.db.connection import get_connection
+from citywalk_backend.services import route_service as route_service_module
+from citywalk_backend.services.route_service import RouteService
 
 
 def main():
@@ -27,22 +19,22 @@ def main():
     admin_user = {"user_id": 3, "username": "admin", "role": "admin"}
 
     route_data = {
-        "route_name": "事务测试环线",
+        "route_name": "transaction test loop",
         "theme_id": 2,
         "city_id": 1,
-        "description": "用于验证事务创建的测试路线。",
+        "description": "A temporary route for transaction smoke test.",
         "cover_image_url": "/image/routes/transaction-test.jpg",
         "status": "draft",
         "total_distance": 2.4,
         "estimated_duration": 80,
-        "detail_description": "这条路线会在测试结束后回滚。",
-        "cultural_background": "用于验证服务层事务边界。",
-        "tips": "无需展示给真实用户。",
+        "detail_description": "This route will be rolled back after the test.",
+        "cultural_background": "Used to verify service transaction boundaries.",
+        "tips": "Not shown to real users.",
     }
     poi_items = [
-        {"poi_id": 1, "segment_distance": 0, "estimated_time": 0, "note": "起点"},
-        {"poi_id": 2, "segment_distance": 1.1, "estimated_time": 25, "note": "中途点"},
-        {"poi_id": 1, "segment_distance": 1.3, "estimated_time": 30, "note": "终点回到起点"},
+        {"poi_id": 1, "segment_distance": 0, "estimated_time": 0, "note": "start"},
+        {"poi_id": 2, "segment_distance": 1.1, "estimated_time": 25, "note": "middle"},
+        {"poi_id": 1, "segment_distance": 1.3, "estimated_time": 30, "note": "back to start"},
     ]
 
     try:
@@ -91,3 +83,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

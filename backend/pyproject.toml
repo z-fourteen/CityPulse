@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "citywalk-backend"
+version = "0.1.0"
+description = "CITYWALK C/S server-side service module"
+requires-python = ">=3.10"
+dependencies = [
+    "pymysql",
+    "pydantic",
+    "python-dotenv",
+]
+
+[tool.setuptools.packages.find]
+include = ["citywalk_backend*"]

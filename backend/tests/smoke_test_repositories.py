@@ -1,17 +1,9 @@
-from pathlib import Path
-import sys
-
-
-BACKEND_DIR = Path(__file__).resolve().parents[1]
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
-
-from app.repositories.collection_repository import CollectionRepository
-from app.repositories.poi_repository import POIRepository
-from app.repositories.review_repository import ReviewRepository
-from app.repositories.route_repository import RouteRepository
-from app.repositories.stats_repository import StatsRepository
-from app.repositories.user_repository import UserRepository
+﻿from citywalk_backend.repositories.collection_repository import CollectionRepository
+from citywalk_backend.repositories.poi_repository import POIRepository
+from citywalk_backend.repositories.review_repository import ReviewRepository
+from citywalk_backend.repositories.route_repository import RouteRepository
+from citywalk_backend.repositories.stats_repository import StatsRepository
+from citywalk_backend.repositories.user_repository import UserRepository
 
 
 def assert_non_empty(value, name):
@@ -58,3 +50,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
