@@ -4,6 +4,14 @@ from app.db.connection import get_cursor
 class RouteRepository:
     """Database access methods for route-related queries."""
 
+    def _execute_write(self, sql, params, cursor=None):
+        if cursor is not None:
+            cursor.execute(sql, params)
+            return cursor.lastrowid or cursor.rowcount
+        with get_cursor(commit=True) as managed_cursor:
+            managed_cursor.execute(sql, params)
+            return managed_cursor.lastrowid or managed_cursor.rowcount
+
     def list_published(self, city_id=None, theme_id=None, sort_by="hot"):
         order_sql = {
             "hot": "rs.`popularity_score` DESC, r.`create_time` DESC",
@@ -105,3 +113,138 @@ class RouteRepository:
         with get_cursor(commit=True) as cursor:
             cursor.execute(sql, (route_id, user_id, ip_address))
             return cursor.rowcount
+
+    def create_route(
+        self,
+        route_name,
+        theme_id,
+        city_id,
+        description,
+        cover_image_url,
+        creator_id,
+        status="draft",
+        total_distance=0,
+        estimated_duration=0,
+        cursor=None,
+    ):
+        sql = """
+            INSERT INTO `Route` (
+                `route_name`, `theme_id`, `city_id`, `description`, `cover_image_url`,
+                `creator_id`, `status`, `total_distance`, `estimated_duration`
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """
+        return self._execute_write(
+            sql,
+            (
+                route_name,
+                theme_id,
+                city_id,
+                description,
+                cover_image_url,
+                creator_id,
+                status,
+                total_distance,
+                estimated_duration,
+            ),
+            cursor=cursor,
+        )
+
+    def upsert_route_detail(self, route_id, detail_description=None, cultural_background=None, tips=None, cursor=None):
+        sql = """
+            INSERT INTO `Route_Detail` (`route_id`, `detail_description`, `cultural_background`, `tips`)
+            VALUES (%s, %s, %s, %s)
+            ON DUPLICATE KEY UPDATE
+                `detail_description` = VALUES(`detail_description`),
+                `cultural_background` = VALUES(`cultural_background`),
+                `tips` = VALUES(`tips`),
+                `updated_at` = CURRENT_TIMESTAMP
+        """
+        return self._execute_write(
+            sql,
+            (route_id, detail_description, cultural_background, tips),
+            cursor=cursor,
+        )
+
+    def add_route_poi(
+        self,
+        route_id,
+        poi_id,
+        sequence_order,
+        segment_distance=0,
+        estimated_time=0,
+        note=None,
+        cursor=None,
+    ):
+        sql = """
+            INSERT INTO `Route_POI` (
+                `route_id`, `poi_id`, `sequence_order`,
+                `segment_distance`, `estimated_time`, `note`
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """
+        return self._execute_write(
+            sql,
+            (route_id, poi_id, sequence_order, segment_distance, estimated_time, note),
+            cursor=cursor,
+        )
+
+    def delete_route_pois(self, route_id, cursor=None):
+        sql = "DELETE FROM `Route_POI` WHERE `route_id` = %s"
+        return self._execute_write(sql, (route_id,), cursor=cursor)
+
+    def update_route(
+        self,
+        route_id,
+        route_name,
+        theme_id,
+        city_id,
+        description,
+        cover_image_url,
+        total_distance,
+        estimated_duration,
+        cursor=None,
+    ):
+        sql = """
+            UPDATE `Route`
+            SET
+                `route_name` = %s,
+                `theme_id` = %s,
+                `city_id` = %s,
+                `description` = %s,
+                `cover_image_url` = %s,
+                `total_distance` = %s,
+                `estimated_duration` = %s
+            WHERE `route_id` = %s
+        """
+        return self._execute_write(
+            sql,
+            (
+                route_name,
+                theme_id,
+                city_id,
+                description,
+                cover_image_url,
+                total_distance,
+                estimated_duration,
+                route_id,
+            ),
+            cursor=cursor,
+        )
+
+    def update_status(self, route_id, status, cursor=None):
+        sql = """
+            UPDATE `Route`
+            SET `status` = %s
+            WHERE `route_id` = %s
+        """
+        return self._execute_write(sql, (status, route_id), cursor=cursor)
+
+    def update_pending_status(self, route_id, status, cursor=None):
+        sql = """
+            UPDATE `Route`
+            SET `status` = %s
+            WHERE `route_id` = %s
+              AND `status` = 'pending'
+        """
+        return self._execute_write(sql, (status, route_id), cursor=cursor)
