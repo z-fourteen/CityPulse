@@ -1,8 +1,6 @@
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QComboBox,
     QDialog,
-    QFormLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -11,7 +9,9 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
-from citywalk_backend.repositories.user_repository import UserRepository
+from citywalk_backend.services.auth_service import AuthService
+
+from client.widgets.register_dialog import RegisterDialog
 
 
 class LoginWindow(QDialog):
@@ -19,62 +19,71 @@ class LoginWindow(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.user_repository = UserRepository()
-        self.setWindowTitle("CITYWALK Login")
-        self.setMinimumWidth(360)
+        self.auth_service = AuthService()
+        self.setWindowTitle("CityPulse Login")
+        self.setMinimumWidth(420)
         self._build_ui()
 
     def _build_ui(self):
-        title = QLabel("CITYWALK")
-        title.setObjectName("appTitle")
-        title.setStyleSheet("color: #111827;")
+        title = QLabel("CityPulse")
+        title.setObjectName("loginTitle")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        subtitle = QLabel("Select a demo user to enter the C/S client.")
-        subtitle.setObjectName("mutedText")
+        slogan = QLabel("A city is best read on foot.")
+        slogan.setObjectName("loginSlogan")
+        slogan.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self.username_input = QLineEdit()
-        self.username_input.setPlaceholderText("alice / bob_editor / admin")
+        self.username_input.setPlaceholderText("Username")
         self.username_input.setText("alice")
 
-        self.quick_user = QComboBox()
-        self.quick_user.addItems(["alice", "bob_editor", "admin"])
-        self.quick_user.currentTextChanged.connect(self.username_input.setText)
-
-        form = QFormLayout()
-        form.addRow("Demo user", self.quick_user)
-        form.addRow("Username", self.username_input)
+        self.password_input = QLineEdit()
+        self.password_input.setPlaceholderText("Password")
+        self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
 
         login_button = QPushButton("Login")
         login_button.setObjectName("primaryButton")
         login_button.clicked.connect(self._login)
 
+        register_button = QPushButton("Register")
+        register_button.clicked.connect(self._open_register)
+
         actions = QHBoxLayout()
-        actions.addStretch()
+        actions.addWidget(register_button)
         actions.addWidget(login_button)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 28, 28, 28)
-        layout.setSpacing(14)
+        layout.setContentsMargins(36, 36, 36, 36)
+        layout.setSpacing(16)
         layout.addWidget(title)
-        layout.addWidget(subtitle)
-        layout.addLayout(form)
+        layout.addWidget(slogan)
+        layout.addSpacing(8)
+        layout.addWidget(self.username_input)
+        layout.addWidget(self.password_input)
         layout.addLayout(actions)
 
     def _login(self):
         username = self.username_input.text().strip()
-        if not username:
-            QMessageBox.warning(self, "Login failed", "Please enter a username.")
+        password = self.password_input.text()
+        if not username or not password:
+            QMessageBox.warning(self, "Login failed", "Please enter username and password.")
             return
 
-        user = self.user_repository.get_by_username(username)
-        if not user:
-            QMessageBox.warning(self, "Login failed", "User not found.")
+        try:
+            current_user = self.auth_service.login(username, password)
+        except Exception as exc:
+            QMessageBox.warning(self, "Login failed", str(exc))
             return
 
-        current_user = {
-            "user_id": user["user_id"],
-            "username": user["username"],
-            "role": user["role"],
-        }
         self.login_success.emit(current_user)
         self.accept()
+
+    def _open_register(self):
+        dialog = RegisterDialog(self)
+        dialog.registered.connect(self._fill_registered_username)
+        dialog.exec()
+
+    def _fill_registered_username(self, username):
+        self.username_input.setText(username)
+        self.password_input.clear()
+        self.password_input.setFocus()

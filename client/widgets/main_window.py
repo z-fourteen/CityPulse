@@ -22,7 +22,7 @@ class MainWindow(QMainWindow):
     def __init__(self, current_user, parent=None):
         super().__init__(parent)
         self.current_user = current_user
-        self.setWindowTitle("CITYWALK Client")
+        self.setWindowTitle("CityPulse Client")
         self.resize(1180, 760)
         self._build_ui()
         self._bind_shortcuts()
@@ -68,7 +68,7 @@ class MainWindow(QMainWindow):
         sidebar.setObjectName("sidebar")
         sidebar.setFixedWidth(220)
 
-        title = QLabel("CITYWALK")
+        title = QLabel("CityPulse")
         title.setObjectName("appTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignLeft)
 

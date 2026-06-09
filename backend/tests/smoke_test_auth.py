@@ -1,0 +1,42 @@
+from citywalk_backend.db.connection import get_connection
+from citywalk_backend.services.auth_service import AuthService
+
+
+def assert_raises(error_type, func, name):
+    try:
+        func()
+    except error_type:
+        return
+    raise AssertionError(f"{name} did not raise {error_type.__name__}")
+
+
+def main():
+    auth = AuthService()
+    alice = auth.login("alice", "citypulse123")
+    if alice["username"] != "alice":
+        raise AssertionError("alice login failed")
+
+    assert_raises(ValueError, lambda: auth.login("alice", "wrong-password"), "wrong password")
+
+    connection = get_connection()
+
+    try:
+        registered = auth.register("auth_test_user", "citypulse123", "13900009999")
+        if registered["role"] != "user":
+            raise AssertionError("registered user role should be user")
+
+        logged_in = auth.login("auth_test_user", "citypulse123")
+        if logged_in["username"] != "auth_test_user":
+            raise AssertionError("registered user login failed")
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM `User` WHERE `username` = %s", ("auth_test_user",))
+            connection.commit()
+        connection.close()
+
+    print("Auth smoke test passed.")
+    print("Demo login: alice / citypulse123")
+
+
+if __name__ == "__main__":
+    main()

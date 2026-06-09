@@ -1,20 +1,33 @@
 QWidget {
     font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
     font-size: 14px;
+    color: #1f2933;
 }
 
-QMainWindow {
-    background: #f6f7f9;
+QDialog, QMainWindow {
+    background: #fff9d2;
+}
+
+QLabel#loginTitle {
+    color: #263238;
+    font-size: 34px;
+    font-weight: 800;
+}
+
+QLabel#loginSlogan {
+    color: #5b6670;
+    font-size: 15px;
+    font-style: italic;
 }
 
 QFrame#sidebar {
-    background: #20242b;
+    background: #8cc0eb;
 }
 
 QLabel#appTitle {
-    color: #ffffff;
-    font-size: 20px;
-    font-weight: 700;
+    color: #1f2933;
+    font-size: 22px;
+    font-weight: 800;
 }
 
 QLabel#mutedText {
@@ -22,56 +35,68 @@ QLabel#mutedText {
 }
 
 QPushButton {
-    border: 1px solid #d1d5db;
+    border: 1px solid #8cc0eb;
     border-radius: 6px;
     padding: 8px 12px;
-    background: #ffffff;
+    background: #ffebcc;
+    color: #1f2933;
 }
 
 QPushButton:hover {
-    background: #eef2ff;
-    border-color: #818cf8;
+    background: #bfddf0;
+    border-color: #5ba7df;
 }
 
 QPushButton#primaryButton {
-    background: #2563eb;
-    color: #ffffff;
-    border-color: #2563eb;
+    background: #8cc0eb;
+    color: #102030;
+    border-color: #6aaedf;
+    font-weight: 700;
 }
 
 QPushButton#primaryButton:hover {
-    background: #1d4ed8;
+    background: #76b3e5;
 }
 
 QPushButton#navButton {
-    color: #f9fafb;
+    color: #102030;
     background: transparent;
     border: none;
     text-align: left;
     padding: 10px 14px;
+    font-weight: 600;
 }
 
 QPushButton#navButton:hover {
-    background: #374151;
+    background: #bfddf0;
 }
 
 QListWidget, QTableWidget, QTextEdit {
     background: #ffffff;
-    border: 1px solid #e5e7eb;
+    border: 1px solid #f0d8b6;
     border-radius: 6px;
 }
 
-QLineEdit, QComboBox {
+QLineEdit, QComboBox, QDoubleSpinBox {
     background: #ffffff;
-    border: 1px solid #d1d5db;
+    border: 1px solid #e8cda8;
     border-radius: 6px;
-    padding: 7px 9px;
+    padding: 8px 10px;
+}
+
+QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {
+    border-color: #8cc0eb;
 }
 
 QHeaderView::section {
-    background: #f3f4f6;
+    background: #ffebcc;
     padding: 6px;
     border: none;
-    border-bottom: 1px solid #e5e7eb;
-    font-weight: 600;
+    border-bottom: 1px solid #f0d8b6;
+    font-weight: 700;
+}
+
+QStatusBar {
+    background: #ffebcc;
+    color: #475569;
 }

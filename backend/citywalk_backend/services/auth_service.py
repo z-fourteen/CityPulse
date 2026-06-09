@@ -1,16 +1,18 @@
-﻿from citywalk_backend.core.security import has_role
+from pymysql.err import IntegrityError
+
+from citywalk_backend.core.security import has_role, hash_password, verify_password
 from citywalk_backend.repositories.user_repository import UserRepository
 
 
 class AuthService:
-    """User authentication and role checking service."""
+    """User authentication, registration, and role checking service."""
 
     def __init__(self, user_repository=None):
         self.user_repository = user_repository or UserRepository()
 
     def login(self, username, password):
-        user = self.user_repository.get_by_username(username)
-        if not user or user["password"] != password:
+        user = self.user_repository.get_by_username(username.strip())
+        if not user or not verify_password(password, user["password"]):
             raise ValueError("Invalid username or password.")
 
         self.user_repository.update_last_login(user["user_id"])
@@ -20,8 +22,34 @@ class AuthService:
             "role": user["role"],
         }
 
+    def register(self, username, password, phone_number):
+        username = username.strip()
+        phone_number = phone_number.strip()
+
+        if not username:
+            raise ValueError("Username is required.")
+        if not phone_number:
+            raise ValueError("Phone number is required.")
+        if len(password) < 6:
+            raise ValueError("Password must be at least 6 characters.")
+
+        try:
+            user_id = self.user_repository.create(
+                username=username,
+                password=hash_password(password),
+                phone_number=phone_number,
+                role="user",
+            )
+        except IntegrityError as exc:
+            raise ValueError("Username or phone number already exists.") from exc
+
+        return {
+            "user_id": user_id,
+            "username": username,
+            "role": "user",
+        }
+
     def require_role(self, user_role, required_role):
         if not has_role(user_role, required_role):
             raise PermissionError(f"Role '{required_role}' is required.")
         return True
-
