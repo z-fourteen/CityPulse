@@ -99,6 +99,111 @@ QLabel#mutedText {
     color: #73685d;
 }
 
+QLabel#sidebarUser {
+    color: #66513d;
+    font-size: 13px;
+}
+
+QLabel#pageEyebrow {
+    color: #9a6232;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+QLabel#pageTitle {
+    color: #2f2a24;
+    font-size: 26px;
+    font-weight: 800;
+}
+
+QLabel#pageSubtitle {
+    color: #73685d;
+    font-size: 14px;
+}
+
+QLabel#sectionTitle {
+    color: #2f2a24;
+    font-size: 18px;
+    font-weight: 800;
+}
+
+QLabel#detailTitle {
+    color: #2f2a24;
+    font-size: 21px;
+    font-weight: 800;
+}
+
+QFrame#homeHero,
+QFrame#profileHeader,
+QFrame#softPanel,
+QFrame#routeCard {
+    background: #fffdf8;
+    border: 1px solid #ded1bf;
+    border-radius: 10px;
+}
+
+QFrame#homeHero {
+    background: #f7ead8;
+    border-color: #d9b37b;
+}
+
+QFrame#routeCard {
+    min-height: 128px;
+}
+
+QLabel#routeCardTitle {
+    color: #2f2a24;
+    font-size: 16px;
+    font-weight: 800;
+}
+
+QLabel#routeCardMeta,
+QLabel#routeCardFoot {
+    color: #73685d;
+    font-size: 13px;
+}
+
+QFrame#mapPlaceholder {
+    background: #edf0e4;
+    border: 1px solid #c7ceb7;
+    border-radius: 10px;
+    min-width: 260px;
+}
+
+QLabel#mapTitle {
+    color: #2f2a24;
+    font-size: 16px;
+    font-weight: 800;
+}
+
+QLabel#mapSummary,
+QLabel#mapPoiText {
+    color: #5f6651;
+    font-size: 13px;
+}
+
+QTabWidget::pane {
+    border: 1px solid #ded1bf;
+    border-radius: 8px;
+    background: #fffdf8;
+}
+
+QTabBar::tab {
+    background: #f2e4cf;
+    color: #66513d;
+    border: 1px solid #ded1bf;
+    padding: 8px 16px;
+    margin-right: 3px;
+    border-top-left-radius: 7px;
+    border-top-right-radius: 7px;
+}
+
+QTabBar::tab:selected {
+    background: #fffdf8;
+    color: #2f2a24;
+    font-weight: 700;
+}
+
 QPushButton {
     border: 1px solid #d8c6ad;
     border-radius: 8px;

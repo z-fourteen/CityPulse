@@ -13,9 +13,10 @@ from PyQt6.QtWidgets import (
 )
 
 from client.style_loader import load_styles
-from client.widgets.collection_widget import CollectionWidget
+from client.widgets.audit_page import AuditPage
+from client.widgets.home_page import HomePage
+from client.widgets.profile_page import ProfilePage
 from client.widgets.route_list_widget import RouteListWidget
-from client.widgets.stats_widget import StatsWidget
 
 
 class MainWindow(QMainWindow):
@@ -36,19 +37,27 @@ class MainWindow(QMainWindow):
         sidebar = self._build_sidebar()
         self.stack = QStackedWidget()
 
+        self.home_page = HomePage(self.current_user)
         self.route_list_widget = RouteListWidget(self.current_user)
-        self.collection_widget = CollectionWidget(self.current_user)
-        self.stats_widget = StatsWidget()
+        self.profile_page = ProfilePage(self.current_user)
 
+        self.stack.addWidget(self.home_page)
         self.stack.addWidget(self.route_list_widget)
-        self.stack.addWidget(self.collection_widget)
-        self.stack.addWidget(self.stats_widget)
+        self.stack.addWidget(self.profile_page)
+
+        self.audit_page = None
+        if self.current_user["role"] == "admin":
+            self.audit_page = AuditPage(self.current_user)
+            self.stack.addWidget(self.audit_page)
+
+        self.home_page.explore_requested.connect(lambda: self.switch_page(1))
+        self.home_page.route_selected.connect(self.open_route)
 
         root_layout.addWidget(sidebar)
         root_layout.addWidget(self.stack, 1)
 
         self.setCentralWidget(root)
-        self.statusBar().showMessage("Ready")
+        self.statusBar().showMessage("准备开始城市漫游")
 
     def _bind_shortcuts(self):
         reload_style_action = QAction("Reload Style", self)
@@ -63,6 +72,20 @@ class MainWindow(QMainWindow):
         else:
             self.statusBar().showMessage("Style file not found", 1800)
 
+    def switch_page(self, index):
+        self.stack.setCurrentIndex(index)
+        page_names = {
+            0: "首页",
+            1: "探索",
+            2: "我的",
+            3: "审核",
+        }
+        self.statusBar().showMessage(page_names.get(index, "CityPulse"), 1200)
+
+    def open_route(self, route_id):
+        self.switch_page(1)
+        self.route_list_widget.open_route(route_id)
+
     def _build_sidebar(self):
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
@@ -72,20 +95,20 @@ class MainWindow(QMainWindow):
         title.setObjectName("appTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignLeft)
 
-        user = QLabel(f"{self.current_user['username']} ({self.current_user['role']})")
-        user.setStyleSheet("color: #d1d5db;")
+        user = QLabel(f"{self.current_user['username']} · {self.current_user['role']}")
+        user.setObjectName("sidebarUser")
 
-        route_button = QPushButton("Route Browser")
-        route_button.setObjectName("navButton")
-        route_button.clicked.connect(lambda: self.stack.setCurrentIndex(0))
+        home_button = QPushButton("首页")
+        home_button.setObjectName("navButton")
+        home_button.clicked.connect(lambda: self.switch_page(0))
 
-        collection_button = QPushButton("My Collections")
-        collection_button.setObjectName("navButton")
-        collection_button.clicked.connect(lambda: self.stack.setCurrentIndex(1))
+        explore_button = QPushButton("探索")
+        explore_button.setObjectName("navButton")
+        explore_button.clicked.connect(lambda: self.switch_page(1))
 
-        stats_button = QPushButton("Hot Stats")
-        stats_button.setObjectName("navButton")
-        stats_button.clicked.connect(lambda: self.stack.setCurrentIndex(2))
+        profile_button = QPushButton("我的")
+        profile_button.setObjectName("navButton")
+        profile_button.clicked.connect(lambda: self.switch_page(2))
 
         layout = QVBoxLayout(sidebar)
         layout.setContentsMargins(18, 22, 18, 22)
@@ -93,9 +116,14 @@ class MainWindow(QMainWindow):
         layout.addWidget(title)
         layout.addWidget(user)
         layout.addSpacing(18)
-        layout.addWidget(route_button)
-        layout.addWidget(collection_button)
-        layout.addWidget(stats_button)
+        layout.addWidget(home_button)
+        layout.addWidget(explore_button)
+        layout.addWidget(profile_button)
+        if self.current_user["role"] == "admin":
+            audit_button = QPushButton("审核")
+            audit_button.setObjectName("navButton")
+            audit_button.clicked.connect(lambda: self.switch_page(3))
+            layout.addWidget(audit_button)
         layout.addStretch()
 
         return sidebar

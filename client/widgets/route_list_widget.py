@@ -32,19 +32,20 @@ class RouteListWidget(QWidget):
         self.load_routes()
 
     def _build_ui(self):
-        header = QLabel("Route Browser")
-        header.setStyleSheet("font-size: 22px; font-weight: 700;")
+        header = QLabel("探索路线")
+        header.setObjectName("pageTitle")
 
         self.sort_combo = QComboBox()
-        self.sort_combo.addItem("Hot", "hot")
-        self.sort_combo.addItem("Latest", "latest")
-        self.sort_combo.addItem("Rating", "rating")
+        self.sort_combo.addItem("热门", "hot")
+        self.sort_combo.addItem("最新", "latest")
+        self.sort_combo.addItem("评分", "rating")
+        self.sort_combo.currentIndexChanged.connect(self.load_routes)
 
-        refresh_button = QPushButton("Refresh")
+        refresh_button = QPushButton("刷新")
         refresh_button.clicked.connect(self.load_routes)
 
         controls = QHBoxLayout()
-        controls.addWidget(QLabel("Sort by"))
+        controls.addWidget(QLabel("排序"))
         controls.addWidget(self.sort_combo)
         controls.addStretch()
         controls.addWidget(refresh_button)
@@ -52,12 +53,12 @@ class RouteListWidget(QWidget):
         self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels([
             "ID",
-            "Route",
-            "City",
-            "Theme",
-            "Rating",
-            "Collections",
-            "Popularity",
+            "路线",
+            "城市",
+            "主题",
+            "评分",
+            "收藏",
+            "热度",
         ])
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -132,6 +133,21 @@ class RouteListWidget(QWidget):
             self.detail.show_route(data, is_collected=is_collected)
         except Exception as exc:
             QMessageBox.critical(self, "Load detail failed", str(exc))
+
+    def open_route(self, route_id):
+        self.current_route_id = route_id
+        found = False
+        self.table.blockSignals(True)
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            if item and item.data(Qt.ItemDataRole.UserRole) == route_id:
+                self.table.selectRow(row)
+                found = True
+                break
+        self.table.blockSignals(False)
+        self._load_route_detail(route_id)
+        if not found:
+            self.table.clearSelection()
 
     def _refresh_current_route(self):
         if self.current_route_id is None:
