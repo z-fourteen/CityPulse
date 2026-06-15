@@ -230,6 +230,146 @@ QFrame#routeCard {
     min-height: 128px;
 }
 
+QWidget#homePaperCanvas {
+    background: #E7DBC2;
+}
+
+QScrollArea#homeMainScroll,
+QScrollArea#homeChipScroll {
+    background: transparent;
+    border: none;
+}
+
+QScrollArea#homeMainScroll QWidget,
+QScrollArea#homeChipScroll QWidget {
+    background: transparent;
+}
+
+QLabel#homeHeadline {
+    color: #2c251e;
+    font-size: 28px;
+    font-weight: 800;
+}
+
+QFrame#homeSearchBox {
+    background: rgba(255, 255, 255, 178);
+    border: 1px solid rgba(255, 255, 255, 168);
+    border-radius: 26px;
+    min-height: 54px;
+}
+
+QLabel#homeSearchIcon {
+    color: #556b43;
+    font-size: 24px;
+    font-weight: 700;
+    background: transparent;
+}
+
+QLineEdit#homeSearchInput {
+    background: transparent;
+    border: none;
+    color: #2c251e;
+    font-size: 15px;
+    padding: 0;
+}
+
+QLineEdit#homeSearchInput:focus {
+    background: transparent;
+    border: none;
+}
+
+QToolButton#homeFilterChip {
+    background: rgba(255, 255, 255, 188);
+    border: 1px solid rgba(162, 134, 95, 120);
+    border-radius: 17px;
+    color: #3f372f;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 8px 13px;
+}
+
+QToolButton#homeFilterChip:hover {
+    background: rgba(255, 255, 255, 224);
+    border-color: #7f8b5f;
+    color: #2f352b;
+}
+
+QMenu {
+    background: #fffaf1;
+    border: 1px solid #d8c6ad;
+    border-radius: 8px;
+    padding: 6px;
+}
+
+QMenu::item {
+    color: #2f2a24;
+    padding: 7px 24px 7px 12px;
+    border-radius: 5px;
+}
+
+QMenu::item:selected {
+    background: #edf0e4;
+    color: #33402b;
+}
+
+QFrame#homeRouteCard {
+    background: rgba(255, 255, 255, 224);
+    border: 1px solid rgba(222, 209, 191, 190);
+    border-radius: 8px;
+}
+
+QFrame#homeRouteCard:hover {
+    background: rgba(255, 255, 255, 238);
+    border-color: rgba(127, 139, 95, 190);
+}
+
+QFrame#homeCoverShell {
+    background: transparent;
+    border: none;
+}
+
+QLabel#homeRouteTag {
+    background: #556b43;
+    color: #fffaf3;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 4px 10px;
+}
+
+QLabel#homeRouteTitle {
+    color: #2c251e;
+    font-size: 17px;
+    font-weight: 800;
+    line-height: 130%;
+}
+
+QLabel#homeRouteMeta {
+    color: #6b6055;
+    font-size: 13px;
+}
+
+QPushButton#homeRouteLink {
+    background: transparent;
+    border: none;
+    color: #556b43;
+    font-weight: 800;
+    padding: 4px 0;
+}
+
+QPushButton#homeRouteLink:hover {
+    background: transparent;
+    color: #33402b;
+}
+
+QLabel#homeEmptyText {
+    background: rgba(255, 255, 255, 150);
+    border: 1px solid rgba(222, 209, 191, 180);
+    border-radius: 8px;
+    color: #6b6055;
+    padding: 16px;
+}
+
 QLabel#routeCardTitle {
     color: #2f2a24;
     font-size: 16px;

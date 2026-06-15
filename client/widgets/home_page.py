@@ -1,9 +1,33 @@
-from PyQt6.QtCore import Qt, pyqtSignal
+from pathlib import Path
+
+from PyQt6.QtCore import (
+    QEasingCurve,
+    QPointF,
+    QRectF,
+    Qt,
+    QVariantAnimation,
+    pyqtSignal,
+)
+from PyQt6.QtGui import (
+    QColor,
+    QFont,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 from PyQt6.QtWidgets import (
     QFrame,
+    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
+    QMenu,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -13,7 +37,354 @@ from citywalk_backend.services.route_service import RouteService
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 
-class HomePage(QWidget):
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _asset_path(raw_path):
+    if not raw_path:
+        return None
+    cleaned = str(raw_path).replace("\\", "/").lstrip("/")
+    candidate = PROJECT_ROOT / cleaned
+    return candidate if candidate.exists() else None
+
+
+def _route_nodes(route_id):
+    fallback = {
+        1: ["故宫博物院", "景山公园", "南锣鼓巷"],
+        2: ["一大会址", "武康大楼", "田子坊"],
+        3: ["西湖断桥", "茶叶博物馆", "河坊街"],
+        5: ["故宫", "景山", "故宫"],
+    }
+    return fallback.get(route_id, ["起点街角", "在地小店", "终点街区"])
+
+
+class PaperCanvas(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.texture = QPixmap(str(PROJECT_ROOT / "client" / "resources" / "auth" / "paper_texture.png"))
+        self.setObjectName("homePaperCanvas")
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(), QColor("#E7DBC2"))
+
+        if not self.texture.isNull():
+            painter.setOpacity(0.32)
+            painter.drawTiledPixmap(self.rect(), self.texture)
+            painter.setOpacity(1)
+
+        pen = QPen(QColor(255, 255, 255, 34), 1)
+        painter.setPen(pen)
+        for y in range(22, self.height(), 34):
+            painter.drawLine(0, y, self.width(), y)
+
+        super().paintEvent(event)
+
+
+class FilterChip(QToolButton):
+    changed = pyqtSignal(str, object)
+
+    def __init__(self, title, options, parent=None):
+        super().__init__(parent)
+        self.title = title
+        self.value = None
+        self.setObjectName("homeFilterChip")
+        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        menu = QMenu(self)
+        clear_action = menu.addAction(f"全部{title}")
+        clear_action.triggered.connect(lambda: self._select(None, None))
+        menu.addSeparator()
+        for label, data in options:
+            action = menu.addAction(label)
+            action.triggered.connect(lambda checked=False, label=label, data=data: self._select(label, data))
+        self.setMenu(menu)
+        self._update_text()
+
+    def _select(self, label, value):
+        self.value = value
+        self._selected_label = label
+        self._update_text()
+        self.changed.emit(self.title, self.value)
+
+    def _update_text(self):
+        suffix = getattr(self, "_selected_label", None)
+        self.setText(f"{self.title} · {suffix}  ▾" if suffix else f"{self.title}  ▾")
+
+
+class SearchPanel(QFrame):
+    search_changed = pyqtSignal(str)
+    filter_changed = pyqtSignal(str, object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("homeSearchPanel")
+
+        icon = QLabel("⌕")
+        icon.setObjectName("homeSearchIcon")
+        icon.setFixedWidth(30)
+        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.search_input = QLineEdit()
+        self.search_input.setObjectName("homeSearchInput")
+        self.search_input.setPlaceholderText("搜索城市、主题、感兴趣的地点...")
+        self.search_input.textChanged.connect(self.search_changed.emit)
+
+        search_box = QFrame()
+        search_box.setObjectName("homeSearchBox")
+        search_layout = QHBoxLayout(search_box)
+        search_layout.setContentsMargins(18, 0, 18, 0)
+        search_layout.setSpacing(8)
+        search_layout.addWidget(icon)
+        search_layout.addWidget(self.search_input)
+
+        chip_row = QWidget()
+        chip_layout = QHBoxLayout(chip_row)
+        chip_layout.setContentsMargins(0, 0, 0, 0)
+        chip_layout.setSpacing(10)
+
+        chips = [
+            FilterChip("城市", [("北京", "北京"), ("上海", "上海"), ("杭州", "杭州")]),
+            FilterChip("距离", [("3 km 内", "short"), ("3-6 km", "medium"), ("6 km 以上", "long")]),
+            FilterChip("耗时", [("2 小时内", "quick"), ("半日慢行", "halfday"), ("一日舒展", "fullday")]),
+            FilterChip("主题", [("建筑探索", "建筑探索"), ("红色文化", "红色文化"), ("文艺创意", "文艺创意"), ("美食文化", "美食文化")]),
+        ]
+        for chip in chips:
+            chip.changed.connect(self.filter_changed.emit)
+            chip_layout.addWidget(chip)
+        chip_layout.addStretch()
+
+        scroll = QScrollArea()
+        scroll.setObjectName("homeChipScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setFixedHeight(48)
+        scroll.setWidget(chip_row)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+        layout.addWidget(search_box)
+        layout.addWidget(scroll)
+
+
+class RouteCover(QWidget):
+    def __init__(self, route, parent=None):
+        super().__init__(parent)
+        self.route = route
+        self.pixmap = QPixmap()
+        image_path = _asset_path(route.get("cover_image_url"))
+        if image_path:
+            self.pixmap = QPixmap(str(image_path))
+        self.setMinimumHeight(176)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect())
+        path = QPainterPath()
+        path.addRoundedRect(rect, 8, 8)
+        painter.setClipPath(path)
+
+        if not self.pixmap.isNull():
+            scaled = self.pixmap.scaled(
+                self.size(),
+                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            painter.drawPixmap((self.width() - scaled.width()) // 2, (self.height() - scaled.height()) // 2, scaled)
+        else:
+            gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            gradient.setColorAt(0, QColor("#c8b48d"))
+            gradient.setColorAt(0.48, QColor("#8f9a76"))
+            gradient.setColorAt(1, QColor("#5d6748"))
+            painter.fillRect(rect, gradient)
+
+            painter.setPen(QPen(QColor(255, 250, 240, 72), 1))
+            for y in (44, 78, 118):
+                painter.drawLine(QPointF(18, y), QPointF(self.width() - 22, y + 18))
+
+            painter.setBrush(QColor(245, 236, 219, 170))
+            painter.setPen(Qt.PenStyle.NoPen)
+            for i, x in enumerate((32, 92, 156, 224, 292)):
+                top = 52 + (i % 2) * 20
+                painter.drawRoundedRect(QRectF(x, top, 38, 88), 3, 3)
+
+        painter.setClipping(False)
+        shade = QLinearGradient(rect.bottomLeft(), rect.topLeft())
+        shade.setColorAt(0, QColor(44, 37, 30, 120))
+        shade.setColorAt(0.62, QColor(44, 37, 30, 16))
+        shade.setColorAt(1, QColor(44, 37, 30, 0))
+        painter.fillRect(rect, shade)
+
+
+class RouteFlowWidget(QWidget):
+    def __init__(self, nodes, parent=None):
+        super().__init__(parent)
+        self.nodes = nodes[:4]
+        self.progress = 0.0
+        self.setMinimumHeight(54)
+
+    def set_progress(self, value):
+        self.progress = float(value)
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = self.rect().adjusted(8, 4, -8, -4)
+        count = max(1, len(self.nodes))
+        y = rect.top() + 16
+        active = QColor("#556B43")
+        normal = QColor("#625950")
+        color = QColor(
+            int(normal.red() + (active.red() - normal.red()) * self.progress),
+            int(normal.green() + (active.green() - normal.green()) * self.progress),
+            int(normal.blue() + (active.blue() - normal.blue()) * self.progress),
+        )
+
+        points = []
+        if count == 1:
+            points = [QPointF(rect.center().x(), y)]
+        else:
+            usable = max(1, rect.width() - 12)
+            points = [QPointF(rect.left() + i * usable / (count - 1), y) for i in range(count)]
+
+        painter.setPen(QPen(color, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        for start, end in zip(points, points[1:]):
+            painter.drawLine(start, end)
+
+        label_font = QFont(self.font())
+        label_font.setPointSize(9)
+        painter.setFont(label_font)
+        painter.setPen(color)
+
+        for index, point in enumerate(points):
+            lift = 3.0 * self.progress if index == 0 else 1.8 * self.progress
+            center = QPointF(point.x(), point.y() - lift)
+            painter.setBrush(QColor("#f9f3e8"))
+            painter.setPen(QPen(color, 2))
+            painter.drawEllipse(center, 5.5, 5.5)
+            text = self.nodes[index]
+            metrics = painter.fontMetrics()
+            clipped = metrics.elidedText(text, Qt.TextElideMode.ElideRight, max(52, rect.width() // count + 8))
+            text_rect = QRectF(point.x() - 48, y + 10, 96, 24)
+            painter.setPen(color)
+            painter.drawText(text_rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, clipped)
+
+
+class RouteCard(QFrame):
+    clicked = pyqtSignal(int)
+
+    def __init__(self, route, tag, nodes, parent=None):
+        super().__init__(parent)
+        self.route = route
+        self.route_id = route["route_id"]
+        self.setObjectName("homeRouteCard")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMinimumWidth(310)
+
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(22)
+        shadow.setOffset(0, 8)
+        shadow.setColor(QColor(151, 101, 45, 34))
+        self.setGraphicsEffect(shadow)
+
+        self.cover = RouteCover(route)
+
+        tag_label = QLabel(tag)
+        tag_label.setObjectName("homeRouteTag")
+        tag_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        tag_label.setFixedHeight(28)
+
+        cover_shell = QFrame()
+        cover_shell.setObjectName("homeCoverShell")
+        cover_shell.setMinimumHeight(176)
+        cover_layout = QVBoxLayout(cover_shell)
+        cover_layout.setContentsMargins(0, 0, 0, 0)
+        cover_layout.addWidget(self.cover)
+        tag_label.setParent(cover_shell)
+        tag_label.move(14, 12)
+        tag_label.raise_()
+
+        title = QLabel(route["route_name"])
+        title.setObjectName("homeRouteTitle")
+        title.setWordWrap(True)
+        title.setMaximumHeight(52)
+
+        distance = self._format_distance(route.get("total_distance"))
+        duration = self._format_duration(route.get("estimated_duration"))
+        meta = QLabel(f"📏 {distance}  |  ⏱ {duration}")
+        meta.setObjectName("homeRouteMeta")
+
+        self.flow = RouteFlowWidget(nodes)
+
+        detail = QPushButton("查看路线")
+        detail.setObjectName("homeRouteLink")
+        detail.setCursor(Qt.CursorShape.PointingHandCursor)
+        detail.clicked.connect(lambda: self.clicked.emit(self.route_id))
+
+        body = QVBoxLayout()
+        body.setContentsMargins(16, 12, 16, 14)
+        body.setSpacing(8)
+        body.addWidget(title)
+        body.addWidget(meta)
+        body.addWidget(self.flow)
+        body.addWidget(detail, alignment=Qt.AlignmentFlag.AlignLeft)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(cover_shell)
+        layout.addLayout(body)
+
+        self.animation = QVariantAnimation(self)
+        self.animation.setDuration(220)
+        self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.animation.valueChanged.connect(self.flow.set_progress)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.route_id)
+        super().mousePressEvent(event)
+
+    def enterEvent(self, event):
+        self.animation.stop()
+        self.animation.setStartValue(self.flow.progress)
+        self.animation.setEndValue(1.0)
+        self.animation.start()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.animation.stop()
+        self.animation.setStartValue(self.flow.progress)
+        self.animation.setEndValue(0.0)
+        self.animation.start()
+        super().leaveEvent(event)
+
+    def _format_distance(self, value):
+        try:
+            return f"{float(value):.1f} km"
+        except (TypeError, ValueError):
+            return "未知距离"
+
+    def _format_duration(self, value):
+        try:
+            minutes = int(value)
+        except (TypeError, ValueError):
+            return "未知耗时"
+        if minutes >= 60:
+            hours = minutes / 60
+            return f"{hours:.1f} h"
+        return f"{minutes} min"
+
+
+class HomePage(PaperCanvas):
     explore_requested = pyqtSignal()
     route_selected = pyqtSignal(int)
     collections_requested = pyqtSignal()
@@ -23,151 +394,177 @@ class HomePage(QWidget):
         self.current_user = current_user
         self.route_service = RouteService()
         self.collection_service = CollectionService()
+        self.routes = []
+        self.filtered_routes = []
         self.route_cards = []
-        self.collection_cards = []
+        self.filters = {}
+        self.search_text = ""
         self._build_ui()
         self.refresh()
 
     def _build_ui(self):
-        header = QFrame()
-        header.setObjectName("homeHero")
+        self.search_panel = SearchPanel()
+        self.search_panel.search_changed.connect(self._set_search_text)
+        self.search_panel.filter_changed.connect(self._set_filter)
 
         greeting = QLabel(f"你好，{self.current_user['username']}")
         greeting.setObjectName("pageEyebrow")
 
-        title = QLabel("今天，也去读一段城市。")
-        title.setObjectName("pageTitle")
+        headline = QLabel("今天，从一条好走的城市路线开始。")
+        headline.setObjectName("homeHeadline")
+        headline.setWordWrap(True)
 
-        subtitle = QLabel("从一条安静的路线开始，把街道、脚步和故事慢慢连起来。")
-        subtitle.setObjectName("pageSubtitle")
-        subtitle.setWordWrap(True)
+        top_layout = QVBoxLayout()
+        top_layout.setSpacing(10)
+        top_layout.addWidget(greeting)
+        top_layout.addWidget(headline)
+        top_layout.addWidget(self.search_panel)
 
-        explore_button = QPushButton("开始探索")
-        explore_button.setObjectName("primaryButton")
-        explore_button.clicked.connect(self.explore_requested.emit)
+        title_row = QHBoxLayout()
+        title = QLabel("优质路线信息流")
+        title.setObjectName("sectionTitle")
+        view_all = QPushButton("进入探索")
+        view_all.setObjectName("linkButton")
+        view_all.clicked.connect(self.explore_requested.emit)
+        title_row.addWidget(title)
+        title_row.addStretch()
+        title_row.addWidget(view_all)
 
-        header_layout = QVBoxLayout(header)
-        header_layout.setContentsMargins(24, 22, 24, 22)
-        header_layout.setSpacing(10)
-        header_layout.addWidget(greeting)
-        header_layout.addWidget(title)
-        header_layout.addWidget(subtitle)
-        header_layout.addSpacing(8)
-        header_layout.addWidget(explore_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.grid = QHBoxLayout()
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(18)
+        self.left_column = QVBoxLayout()
+        self.right_column = QVBoxLayout()
+        self.left_column.setSpacing(18)
+        self.right_column.setSpacing(18)
+        self.grid.addLayout(self.left_column, 1)
+        self.grid.addLayout(self.right_column, 1)
 
-        hot_title = QLabel("热门路线")
-        hot_title.setObjectName("sectionTitle")
+        feed = QWidget()
+        feed.setLayout(self.grid)
+        feed.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
 
-        self.hot_routes_layout = QHBoxLayout()
-        self.hot_routes_layout.setSpacing(12)
+        self.empty_label = QLabel("暂时没有符合条件的路线。换一个关键词，城市会重新露出线索。")
+        self.empty_label.setObjectName("homeEmptyText")
+        self.empty_label.setWordWrap(True)
+        self.empty_label.hide()
 
-        recent_title = QLabel("最近收藏")
-        recent_title.setObjectName("sectionTitle")
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(34, 28, 34, 34)
+        content_layout.setSpacing(18)
+        content_layout.addLayout(top_layout)
+        content_layout.addLayout(title_row)
+        content_layout.addWidget(feed)
+        content_layout.addWidget(self.empty_label)
+        content_layout.addStretch()
 
-        self.recent_collections_layout = QHBoxLayout()
-        self.recent_collections_layout.setSpacing(12)
+        scroll = QScrollArea()
+        scroll.setObjectName("homeMainScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(content)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(26, 24, 26, 24)
-        layout.setSpacing(16)
-        layout.addWidget(header)
-        layout.addWidget(hot_title)
-        layout.addLayout(self.hot_routes_layout)
-        layout.addSpacing(6)
-        layout.addWidget(recent_title)
-        layout.addLayout(self.recent_collections_layout)
-        layout.addStretch()
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(scroll)
 
     def refresh(self):
-        self._clear_cards(self.hot_routes_layout, self.route_cards)
-        self._clear_cards(self.recent_collections_layout, self.collection_cards)
-
         try:
-            hot_routes = self.route_service.list_routes(sort_by="hot")[:3]
-            collections = self.collection_service.list_user_collections(self.current_user["user_id"])[:3]
+            self.routes = self.route_service.list_routes(sort_by="hot")
         except Exception as exc:
             QMessageBox.warning(self, "首页加载失败", str(exc))
-            hot_routes = []
-            collections = []
+            self.routes = []
+        self._apply_filters()
 
-        if hot_routes:
-            for route in hot_routes:
-                card = self._route_card(
-                    title=route["route_name"],
-                    meta=f"{route['city_name']} · {route['theme_name']}",
-                    foot=f"{route['total_distance']} km · {route['estimated_duration']} min · {route['avg_rating']} 分",
-                    route_id=route["route_id"],
-                )
-                self.route_cards.append(card)
-                self.hot_routes_layout.addWidget(card)
-        else:
-            card = self._empty_card("还没有可展示的热门路线。")
+    def _set_search_text(self, text):
+        self.search_text = text.strip().lower()
+        self._apply_filters()
+
+    def _set_filter(self, title, value):
+        key_map = {"城市": "city", "距离": "distance", "耗时": "duration", "主题": "theme"}
+        self.filters[key_map[title]] = value
+        self._apply_filters()
+
+    def _apply_filters(self):
+        routes = []
+        for route in self.routes:
+            if not self._matches_search(route):
+                continue
+            if not self._matches_filters(route):
+                continue
+            routes.append(route)
+        self.filtered_routes = routes
+        self._render_cards()
+
+    def _matches_search(self, route):
+        if not self.search_text:
+            return True
+        haystack = " ".join(
+            str(route.get(field) or "")
+            for field in ("route_name", "city_name", "theme_name", "description")
+        ).lower()
+        return self.search_text in haystack
+
+    def _matches_filters(self, route):
+        city = self.filters.get("city")
+        if city and route.get("city_name") != city:
+            return False
+
+        theme = self.filters.get("theme")
+        if theme and route.get("theme_name") != theme:
+            return False
+
+        distance = self.filters.get("distance")
+        try:
+            km = float(route.get("total_distance") or 0)
+        except (TypeError, ValueError):
+            km = 0
+        if distance == "short" and km > 3:
+            return False
+        if distance == "medium" and not (3 < km <= 6):
+            return False
+        if distance == "long" and km <= 6:
+            return False
+
+        duration = self.filters.get("duration")
+        try:
+            minutes = int(route.get("estimated_duration") or 0)
+        except (TypeError, ValueError):
+            minutes = 0
+        if duration == "quick" and minutes > 120:
+            return False
+        if duration == "halfday" and not (120 < minutes <= 210):
+            return False
+        if duration == "fullday" and minutes <= 210:
+            return False
+
+        return True
+
+    def _render_cards(self):
+        self._clear_column(self.left_column)
+        self._clear_column(self.right_column)
+        self.route_cards.clear()
+
+        tags = ["本周主推", "适宜午后", "人文高分", "轻松慢行", "收藏升温"]
+        for index, route in enumerate(self.filtered_routes):
+            tag = tags[index % len(tags)]
+            card = RouteCard(route, tag, _route_nodes(route["route_id"]))
+            card.clicked.connect(self.route_selected.emit)
             self.route_cards.append(card)
-            self.hot_routes_layout.addWidget(card)
+            target = self.left_column if index % 2 == 0 else self.right_column
+            target.addWidget(card)
 
-        if collections:
-            for route in collections:
-                card = self._route_card(
-                    title=route["route_name"],
-                    meta=f"{route['city_name']} · {route['theme_name']}",
-                    foot=f"评分 {route['avg_rating']}",
-                    route_id=route["route_id"],
-                )
-                self.collection_cards.append(card)
-                self.recent_collections_layout.addWidget(card)
-        else:
-            card = self._empty_card("收藏一条路线后，它会出现在这里。")
-            self.collection_cards.append(card)
-            self.recent_collections_layout.addWidget(card)
+        self.left_column.addStretch()
+        self.right_column.addStretch()
+        self.empty_label.setVisible(not self.filtered_routes)
 
-        self.hot_routes_layout.addStretch()
-        self.recent_collections_layout.addStretch()
-
-    def _route_card(self, title, meta, foot, route_id):
-        card = QFrame()
-        card.setObjectName("routeCard")
-        card.setMinimumWidth(230)
-
-        name_label = QLabel(title)
-        name_label.setObjectName("routeCardTitle")
-        name_label.setWordWrap(True)
-
-        meta_label = QLabel(meta)
-        meta_label.setObjectName("routeCardMeta")
-
-        foot_label = QLabel(foot)
-        foot_label.setObjectName("routeCardFoot")
-
-        button = QPushButton("查看路线")
-        button.setObjectName("linkButton")
-        button.clicked.connect(lambda: self.route_selected.emit(route_id))
-
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(8)
-        layout.addWidget(name_label)
-        layout.addWidget(meta_label)
-        layout.addStretch()
-        layout.addWidget(foot_label)
-        layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
-        return card
-
-    def _empty_card(self, text):
-        card = QFrame()
-        card.setObjectName("routeCard")
-        card.setMinimumWidth(230)
-        label = QLabel(text)
-        label.setObjectName("mutedText")
-        label.setWordWrap(True)
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.addWidget(label)
-        return card
-
-    def _clear_cards(self, layout, cards):
+    def _clear_column(self, layout):
         while layout.count():
             item = layout.takeAt(0)
             widget = item.widget()
-            if widget is not None:
+            child_layout = item.layout()
+            if widget:
                 widget.deleteLater()
-        cards.clear()
+            elif child_layout:
+                self._clear_column(child_layout)
