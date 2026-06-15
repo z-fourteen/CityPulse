@@ -8,6 +8,41 @@ QDialog, QMainWindow {
     background: #f5ead8;
 }
 
+QFrame#authWindowFrame {
+    background: #fffdf8;
+    border-radius: 28px;
+}
+
+QFrame#authContent {
+    background: transparent;
+    border-bottom-left-radius: 28px;
+    border-bottom-right-radius: 28px;
+}
+
+QWidget#authTitleBar {
+    background: transparent;
+    min-height: 62px;
+}
+
+QPushButton#authCloseButton {
+    background: #d9ad94;
+    border: none;
+    border-radius: 24px;
+    color: #8a4a29;
+    font-size: 28px;
+    font-weight: 300;
+    padding: 0;
+}
+
+QPushButton#authCloseButton:hover {
+    background: #c89070;
+    color: #6f351c;
+}
+
+QPushButton#authCloseButton:pressed {
+    background: #b77b5a;
+}
+
 QFrame#authShell {
     background: qradialgradient(cx:0.20, cy:0.12, radius:0.82,
                                 fx:0.16, fy:0.08,
@@ -19,16 +54,21 @@ QFrame#authShell {
 }
 
 QFrame#authBrandPanel {
-    background: transparent;
-    border-top-left-radius: 20px;
-    border-bottom-left-radius: 20px;
+    background-image: url(client/resources/auth/paper_texture.png);
+    background-repeat: no-repeat;
+    background-position: center;
+    border-bottom-left-radius: 28px;
 }
 
 QFrame#authFormPanel {
-    background: rgba(255, 253, 248, 216);
+    background: #fffdf8;
     border-left: 1px solid #e5d8c5;
-    border-top-right-radius: 20px;
-    border-bottom-right-radius: 20px;
+    border-bottom-right-radius: 28px;
+}
+
+QLabel#authLeafShadow {
+    background: transparent;
+    border: none;
 }
 
 QLabel#loginTitle {
@@ -38,16 +78,22 @@ QLabel#loginTitle {
 }
 
 QLabel#loginSlogan {
-    color: #5b6450;
-    font-size: 16px;
+    color: #22281e;
+    font-size: 17px;
     line-height: 150%;
 }
 
 QLabel#authQuote {
     color: #8a5f35;
     font-family: "Georgia", "Times New Roman", serif;
-    font-size: 18px;
+    font-size: 20px;
     font-style: italic;
+}
+
+QWidget#authIllustration {
+    background: #efe1cb;
+    border: 1px solid #d9c6aa;
+    border-radius: 22px;
 }
 
 QFrame#authMapCard {
@@ -71,25 +117,25 @@ QLabel#authMapTitle {
 
 QLabel#authMapHint,
 QLabel#authFootnote {
-    color: #687057;
-    font-size: 13px;
+    color: #2f352b;
+    font-size: 15px;
 }
 
 QLabel#authEyebrow {
     color: #6f7d54;
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 700;
 }
 
 QLabel#authHeading {
     color: #253024;
-    font-size: 30px;
+    font-size: 36px;
     font-weight: 800;
 }
 
 QLabel#authSubheading {
-    color: #6c7768;
-    font-size: 14px;
+    color: #20261f;
+    font-size: 17px;
 }
 
 QLabel#authInlineText {
@@ -230,17 +276,22 @@ QPushButton:hover {
 }
 
 QPushButton#primaryButton {
-    background: #9d6b43;
+    background: #7f8b5f;
     color: #fffaf3;
-    border-color: #8b5c38;
+    border-color: #6d784f;
     border-radius: 14px;
     padding: 11px 16px;
     font-weight: 700;
 }
 
 QPushButton#primaryButton:hover {
-    background: #7f8b5f;
-    border-color: #6d784f;
+    background: #6f7d54;
+    border-color: #5f6948;
+}
+
+QPushButton#primaryButton:pressed {
+    background: #5f6948;
+    border-color: #535d3e;
 }
 
 QPushButton#primaryButton:disabled {
@@ -289,20 +340,21 @@ QListWidget, QTableWidget, QTextEdit {
 }
 
 QLineEdit, QComboBox, QDoubleSpinBox {
-    background: #fffdf8;
-    border: 1px solid #b9c1bc;
-    border-radius: 14px;
-    padding: 11px 13px;
+    background: rgba(255, 255, 255, 232);
+    border: 1px solid #c1c5bf;
+    border-radius: 18px;
+    padding: 13px 16px;
     selection-background-color: #d9b37b;
 }
 
 QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {
-    border-color: #7f8b5f;
+    border: 2px solid #556b43;
     background: #ffffff;
 }
 
 QLineEdit#authInput {
-    min-height: 25px;
+    min-height: 31px;
+    font-size: 17px;
 }
 
 QHeaderView::section {
