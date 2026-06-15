@@ -1,8 +1,16 @@
 from pathlib import Path
 
 from citywalk_backend.services.auth_service import AuthService
-from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QPixmap
+from PyQt6.QtCore import (
+    QEasingCurve,
+    QEvent,
+    QPoint,
+    QPropertyAnimation,
+    QRectF,
+    Qt,
+    pyqtSignal,
+)
+from PyQt6.QtGui import QAction, QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import (
     QDialog,
     QFrame,
@@ -11,16 +19,16 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QPushButton,
+    QSizeGrip,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from client.widgets.auth_title_bar import AuthTitleBar
 from client.widgets.footstep_button import FootstepButton
 from client.widgets.rounded_image_widget import RoundedImageWidget
+from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 RESOURCE_DIR = Path(__file__).resolve().parents[1] / "resources" / "auth"
 
@@ -35,39 +43,54 @@ class LoginWindow(QDialog):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setMinimumSize(940, 620)
+        self._drag_position = QPoint()
         self._build_ui()
 
     def _build_ui(self):
-        frame = QFrame()
-        frame.setObjectName("authWindowFrame")
+        outer_frame = QFrame()
+        outer_frame.setObjectName("authOuterFrame")
 
         shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(26)
-        shadow.setOffset(0, 8)
-        shadow.setColor(QColor(60, 42, 24, 82))
-        frame.setGraphicsEffect(shadow)
+        shadow.setBlurRadius(34)
+        shadow.setOffset(0, 10)
+        shadow.setColor(QColor(54, 40, 25, 90))
+
+        inner_frame = QFrame()
+        inner_frame.setObjectName("authInnerFrame")
+        inner_frame.setGraphicsEffect(shadow)
+        self.auth_frame = inner_frame
 
         brand_panel = self._build_brand_panel()
         form_panel = self._build_form_panel()
+        self.form_panel = form_panel
+        brand_panel.setMinimumWidth(460)
+        form_panel.setMinimumWidth(460)
 
-        content = QFrame()
-        content.setObjectName("authContent")
-        content_layout = QHBoxLayout(content)
+        content_layout = QHBoxLayout(inner_frame)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(0)
         content_layout.addWidget(brand_panel, 1)
         content_layout.addWidget(form_panel, 1)
 
-        frame_layout = QVBoxLayout(frame)
-        frame_layout.setContentsMargins(0, 0, 0, 0)
-        frame_layout.setSpacing(0)
-        self.title_bar = AuthTitleBar(frame)
-        frame_layout.addWidget(self.title_bar)
-        frame_layout.addWidget(content, 1)
+        outer_layout = QVBoxLayout(outer_frame)
+        outer_layout.setContentsMargins(22, 22, 25, 25)
+        outer_layout.addWidget(inner_frame)
+
+        self.close_button = QPushButton("×", form_panel)
+        self.close_button.setObjectName("authCloseButton")
+        self.close_button.setFixedSize(48, 48)
+        self.close_button.clicked.connect(self.close)
+        self.close_button.raise_()
+        form_panel.installEventFilter(self)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.addWidget(frame)
+        layout.setContentsMargins(14, 12, 14, 16)
+        layout.addWidget(outer_frame)
+
+        self.resize_grip = QSizeGrip(self)
+        self.resize_grip.setObjectName("authResizeGrip")
+        self.resize_grip.setFixedSize(24, 24)
+        self.resize_grip.raise_()
 
     def _build_brand_panel(self):
         panel = QFrame()
@@ -75,7 +98,7 @@ class LoginWindow(QDialog):
 
         shadow_layer = QLabel(panel)
         shadow_layer.setObjectName("authBrandLeafShadow")
-        shadow_layer.setPixmap(QPixmap(str(RESOURCE_DIR / "leaf_shadow.png")))
+        shadow_layer.setPixmap(QPixmap(str(RESOURCE_DIR / "leaf_shadow_left.png")))
         shadow_layer.setScaledContents(True)
         shadow_effect = QGraphicsOpacityEffect(shadow_layer)
         shadow_effect.setOpacity(0.34)
@@ -91,9 +114,11 @@ class LoginWindow(QDialog):
         quote = QLabel("A city is best read on foot.")
         quote.setObjectName("authQuote")
 
-        illustration = RoundedImageWidget(RESOURCE_DIR / "street_illustration.png")
-        illustration.setObjectName("authIllustration")
-        illustration.setMinimumHeight(300)
+        self.auth_illustration = RoundedImageWidget(
+            RESOURCE_DIR / "street_illustration.png"
+        )
+        self.auth_illustration.setObjectName("authIllustration")
+        self.auth_illustration.setMinimumSize(260, 260)
 
         footnote = QLabel("City Walk / Local Stories / Hidden Corners")
         footnote.setObjectName("authFootnote")
@@ -103,13 +128,13 @@ class LoginWindow(QDialog):
         content.raise_()
 
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(48, 18, 48, 34)
+        layout.setContentsMargins(64, 34, 64, 46)
         layout.setSpacing(12)
         layout.addWidget(title)
         layout.addWidget(quote)
         layout.addWidget(slogan)
         layout.addSpacing(18)
-        layout.addWidget(illustration, 1)
+        layout.addWidget(self.auth_illustration, alignment=Qt.AlignmentFlag.AlignCenter)
         layout.addSpacing(14)
         layout.addWidget(footnote)
 
@@ -124,7 +149,7 @@ class LoginWindow(QDialog):
 
         shadow_layer = QLabel(panel)
         shadow_layer.setObjectName("authLeafShadow")
-        shadow_layer.setPixmap(QPixmap(str(RESOURCE_DIR / "leaf_shadow.png")))
+        shadow_layer.setPixmap(QPixmap(str(RESOURCE_DIR / "leaf_shadow_right.png")))
         shadow_layer.setScaledContents(True)
         shadow_effect = QGraphicsOpacityEffect(shadow_layer)
         shadow_effect.setOpacity(0.42)
@@ -149,23 +174,71 @@ class LoginWindow(QDialog):
                 width = max(panel.width(), 1)
                 height = max(panel.height(), 1)
                 shadow_layer.setGeometry(
-                    -int(width * 0.06),
-                    -int(height * 0.08),
-                    int(width * 1.16),
-                    int(height * 1.12),
+                    int(width * 0.02),
+                    -int(height * 0.03),
+                    int(width * 1.02),
+                    int(height * 1.05),
                 )
         for panel in self.findChildren(QFrame, "authBrandPanel"):
             for shadow_layer in panel.findChildren(QLabel, "authBrandLeafShadow"):
                 width = max(panel.width(), 1)
                 height = max(panel.height(), 1)
                 shadow_layer.setGeometry(
-                    -int(width * 0.34),
-                    int(height * 0.28),
-                    int(width * 1.26),
-                    int(height * 0.82),
+                    -int(width * 0.08),
+                    int(height * 0.34),
+                    int(width * 0.96),
+                    int(height * 0.70),
                 )
             for content in panel.findChildren(QWidget, "authBrandContent"):
                 content.setGeometry(panel.rect())
+            if hasattr(self, "auth_illustration"):
+                side = min(
+                    max(panel.width() - 128, 260),
+                    max(panel.height() - 310, 260),
+                    360,
+                )
+                self.auth_illustration.setFixedSize(side, side)
+        self._position_close_button()
+        self._position_resize_grip()
+
+    def eventFilter(self, watched, event):
+        if (
+            hasattr(self, "form_panel")
+            and watched is self.form_panel
+            and event.type() == QEvent.Type.Resize
+        ):
+            self._position_close_button()
+        return super().eventFilter(watched, event)
+
+    def _position_close_button(self):
+        if hasattr(self, "close_button") and hasattr(self, "form_panel"):
+            self.close_button.move(
+                max(16, self.form_panel.width() - self.close_button.width() - 16), 16
+            )
+            self.close_button.raise_()
+
+    def _position_resize_grip(self):
+        if hasattr(self, "resize_grip"):
+            margin = 18
+            self.resize_grip.move(
+                max(0, self.width() - self.resize_grip.width() - margin),
+                max(0, self.height() - self.resize_grip.height() - margin),
+            )
+            self.resize_grip.raise_()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_position = (
+                event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            )
+            event.accept()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if event.buttons() & Qt.MouseButton.LeftButton:
+            self.move(event.globalPosition().toPoint() - self._drag_position)
+            event.accept()
+        super().mouseMoveEvent(event)
 
     def _build_login_page(self):
         page = QWidget()
@@ -189,6 +262,7 @@ class LoginWindow(QDialog):
         self.password_input.setObjectName("authInput")
         self.password_input.setPlaceholderText("密码")
         self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self._add_password_visibility_toggle(self.password_input)
 
         self.login_button = FootstepButton("登录")
         self.login_button.setObjectName("primaryButton")
@@ -256,11 +330,13 @@ class LoginWindow(QDialog):
         self.register_password_input.setObjectName("authInput")
         self.register_password_input.setEchoMode(QLineEdit.EchoMode.Password)
         self.register_password_input.setPlaceholderText("密码（至少 6 位）")
+        self._add_password_visibility_toggle(self.register_password_input)
 
         self.confirm_password_input = QLineEdit()
         self.confirm_password_input.setObjectName("authInput")
         self.confirm_password_input.setEchoMode(QLineEdit.EchoMode.Password)
         self.confirm_password_input.setPlaceholderText("再次输入密码")
+        self._add_password_visibility_toggle(self.confirm_password_input)
 
         self.register_submit_button = FootstepButton("注册")
         self.register_submit_button.setObjectName("primaryButton")
@@ -299,6 +375,53 @@ class LoginWindow(QDialog):
         layout.addLayout(switch_row)
         layout.addStretch()
         return page
+
+    def _add_password_visibility_toggle(self, line_edit):
+        visible_icon = self._make_eye_icon(is_visible=True)
+        hidden_icon = self._make_eye_icon(is_visible=False)
+        action = QAction(hidden_icon, "显示密码", line_edit)
+        action.setCheckable(True)
+        line_edit.addAction(action, QLineEdit.ActionPosition.TrailingPosition)
+
+        def toggle_visibility(checked):
+            line_edit.setEchoMode(
+                QLineEdit.EchoMode.Normal
+                if checked
+                else QLineEdit.EchoMode.Password
+            )
+            action.setIcon(visible_icon if checked else hidden_icon)
+            action.setText("隐藏密码" if checked else "显示密码")
+
+        action.toggled.connect(toggle_visibility)
+
+    def _make_eye_icon(self, is_visible):
+        pixmap = QPixmap(24, 24)
+        pixmap.fill(Qt.GlobalColor.transparent)
+
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        color = QColor("#aeb4ad")
+        pen = QPen(color, 2.0)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+
+        eye_path = QPainterPath()
+        eye_path.moveTo(3, 12)
+        eye_path.cubicTo(6.5, 6.8, 17.5, 6.8, 21, 12)
+        eye_path.cubicTo(17.5, 17.2, 6.5, 17.2, 3, 12)
+        painter.drawPath(eye_path)
+
+        if is_visible:
+            painter.setBrush(color)
+            painter.drawEllipse(QRectF(9, 9, 6, 6))
+        else:
+            painter.drawLine(5, 19, 19, 5)
+
+        painter.end()
+        return QIcon(pixmap)
 
     def _switch_page(self, index):
         if self.stack.currentIndex() == index:
