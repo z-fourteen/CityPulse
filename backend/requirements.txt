@@ -3,3 +3,4 @@ pydantic
 python-dotenv
 PyQt6
 PyQt6-WebEngine
+keyring

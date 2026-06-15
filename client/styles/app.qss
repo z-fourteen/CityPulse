@@ -164,6 +164,36 @@ QLabel#authInlineText {
     font-size: 13px;
 }
 
+QCheckBox#authRememberPassword {
+    color: #6c7768;
+    font-size: 13px;
+    spacing: 8px;
+}
+
+QCheckBox#authRememberPassword::indicator {
+    width: 17px;
+    height: 17px;
+    border: 1px solid #c1c5bf;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 210);
+}
+
+QCheckBox#authRememberPassword::indicator:hover {
+    border-color: #9a6232;
+    background: #fffdf8;
+}
+
+QCheckBox#authRememberPassword::indicator:checked {
+    background: #944717;
+    border-color: #853f14;
+    image: none;
+}
+
+QCheckBox#authRememberPassword::indicator:checked:hover {
+    background: #873f13;
+    border-color: #77370f;
+}
+
 QFrame#sidebar {
     background: #b7c0a2;
 }
@@ -544,6 +574,178 @@ QFrame#mapPlaceholder {
     border: 1px solid #c7ceb7;
     border-radius: 10px;
     min-width: 260px;
+}
+
+QWidget#explorePage {
+    background: #d9c59d;
+}
+
+QWidget#exploreMapCanvas {
+    background: #E7DBC2;
+}
+
+QFrame#moodFilterBar {
+    background: rgba(255, 250, 239, 202);
+    border: 1px solid rgba(151, 112, 66, 138);
+    border-radius: 22px;
+}
+
+QToolButton#moodChip {
+    background: rgba(255, 255, 255, 92);
+    border: 1px solid rgba(151, 112, 66, 96);
+    border-radius: 15px;
+    color: #45382b;
+    font-size: 13px;
+    font-weight: 800;
+    padding: 6px 12px;
+}
+
+QToolButton#moodChip:hover {
+    background: rgba(255, 255, 255, 156);
+    border-color: #8a7046;
+}
+
+QToolButton#moodChip:checked {
+    background: #526947;
+    border-color: #405337;
+    color: #fff8e8;
+}
+
+QFrame#heatModePanel {
+    background: rgba(92, 63, 35, 200);
+    border: 1px solid rgba(228, 190, 118, 180);
+    border-radius: 18px;
+}
+
+QPushButton#mapRoundButton {
+    background: #8a5f35;
+    border: 1px solid #d6b16b;
+    border-radius: 17px;
+    color: #fff2c7;
+    font-size: 16px;
+    font-weight: 900;
+    min-width: 34px;
+    max-width: 34px;
+    min-height: 34px;
+    max-height: 34px;
+    padding: 0;
+}
+
+QPushButton#mapRoundButton:hover {
+    background: #9b7042;
+}
+
+QToolButton#heatModeButton {
+    background: rgba(255, 244, 214, 52);
+    border: 1px solid rgba(231, 197, 128, 116);
+    border-radius: 12px;
+    color: #f9e8bd;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 8px 10px;
+}
+
+QToolButton#heatModeButton:hover {
+    background: rgba(255, 244, 214, 82);
+}
+
+QToolButton#heatModeButton:checked {
+    background: #d3ac65;
+    border-color: #f1d899;
+    color: #3b2818;
+}
+
+QFrame#placeBottomSheet {
+    background: rgba(255, 250, 239, 214);
+    border: 1px solid rgba(154, 117, 71, 148);
+    border-radius: 18px;
+}
+
+QLabel#placeImage {
+    background: #c8b58d;
+    border: 1px solid rgba(116, 82, 45, 90);
+    border-radius: 10px;
+}
+
+QLabel#placeName {
+    color: #2d261f;
+    font-size: 19px;
+    font-weight: 900;
+}
+
+QLabel#placeTags {
+    color: #675747;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+QPushButton#footstepRouteButton {
+    background: #944717;
+    border: 1px solid #7b3810;
+    border-radius: 15px;
+    color: #fff8ed;
+    font-weight: 800;
+    padding: 8px 14px;
+}
+
+QPushButton#footstepRouteButton:hover {
+    background: #843d13;
+}
+
+QPushButton#footstepRouteButton:disabled {
+    background: #c8b69e;
+    border-color: #c8b69e;
+    color: #fff8ed;
+}
+
+QFrame#relatedRoutePanel {
+    background: rgba(255, 250, 239, 226);
+    border: 1px solid rgba(154, 117, 71, 150);
+    border-radius: 16px;
+}
+
+QLabel#relatedRoutePanelTitle {
+    color: #2d261f;
+    font-size: 16px;
+    font-weight: 900;
+}
+
+QScrollArea#relatedRouteScroll {
+    background: transparent;
+    border: none;
+}
+
+QScrollArea#relatedRouteScroll QWidget {
+    background: transparent;
+}
+
+QFrame#exploreRouteMiniCard {
+    background: rgba(255, 255, 255, 178);
+    border: 1px solid rgba(190, 166, 126, 150);
+    border-radius: 8px;
+}
+
+QFrame#exploreRouteMiniCard:hover {
+    background: rgba(255, 255, 255, 220);
+    border-color: #526947;
+}
+
+QLabel#exploreRouteTitle {
+    color: #2d261f;
+    font-size: 14px;
+    font-weight: 900;
+}
+
+QLabel#exploreRouteMeta,
+QLabel#exploreEmptyText {
+    color: #6b5c4e;
+    font-size: 12px;
+}
+
+QLabel#exploreRouteScore {
+    color: #944717;
+    font-size: 12px;
+    font-weight: 800;
 }
 
 QLabel#mapTitle {

@@ -7,6 +7,7 @@ from PyQt6.QtCore import (
     QPoint,
     QPropertyAnimation,
     QRectF,
+    QSettings,
     Qt,
     pyqtSignal,
 )
@@ -18,6 +19,7 @@ from PyQt6.QtWidgets import (
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
+    QCheckBox,
     QLineEdit,
     QPushButton,
     QSizeGrip,
@@ -30,7 +32,17 @@ from client.widgets.footstep_button import FootstepButton
 from client.widgets.rounded_image_widget import RoundedImageWidget
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
+try:
+    import keyring
+    from keyring.errors import KeyringError, PasswordDeleteError
+except ImportError:
+    keyring = None
+    KeyringError = PasswordDeleteError = Exception
+
 RESOURCE_DIR = Path(__file__).resolve().parents[1] / "resources" / "auth"
+SETTINGS_ORG = "CityPulse"
+SETTINGS_APP = "CityPulseClient"
+KEYRING_SERVICE = "CityPulse"
 
 
 class LoginWindow(QDialog):
@@ -39,12 +51,14 @@ class LoginWindow(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.auth_service = AuthService()
+        self.settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
         self.setWindowTitle("CityPulse")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setMinimumSize(940, 620)
         self._drag_position = QPoint()
         self._build_ui()
+        self._load_saved_credentials()
 
     def _build_ui(self):
         outer_frame = QFrame()
@@ -264,6 +278,9 @@ class LoginWindow(QDialog):
         self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
         self._add_password_visibility_toggle(self.password_input)
 
+        self.remember_password_checkbox = QCheckBox("记住密码")
+        self.remember_password_checkbox.setObjectName("authRememberPassword")
+
         self.login_button = FootstepButton("登录")
         self.login_button.setObjectName("primaryButton")
         self.login_button.clicked.connect(self._login)
@@ -271,6 +288,12 @@ class LoginWindow(QDialog):
         forgot_button = QPushButton("忘记密码？")
         forgot_button.setObjectName("linkButtonMuted")
         forgot_button.clicked.connect(self._forgot_password)
+
+        password_options = QHBoxLayout()
+        password_options.setContentsMargins(0, 0, 0, 0)
+        password_options.addWidget(self.remember_password_checkbox)
+        password_options.addStretch()
+        password_options.addWidget(forgot_button)
 
         switch_hint = QLabel("还没有账号？")
         switch_hint.setObjectName("authInlineText")
@@ -297,7 +320,7 @@ class LoginWindow(QDialog):
         layout.addSpacing(14)
         layout.addWidget(self.username_input)
         layout.addWidget(self.password_input)
-        layout.addWidget(forgot_button, alignment=Qt.AlignmentFlag.AlignRight)
+        layout.addLayout(password_options)
         layout.addSpacing(6)
         layout.addWidget(self.login_button)
         layout.addSpacing(10)
@@ -423,6 +446,61 @@ class LoginWindow(QDialog):
         painter.end()
         return QIcon(pixmap)
 
+    def _load_saved_credentials(self):
+        saved_username = self.settings.value("auth/username", "", type=str)
+        remember_password = self.settings.value(
+            "auth/remember_password", False, type=bool
+        )
+
+        if saved_username:
+            self.username_input.setText(saved_username)
+        self.remember_password_checkbox.setChecked(remember_password)
+
+        if not remember_password or not saved_username or keyring is None:
+            return
+
+        try:
+            saved_password = keyring.get_password(KEYRING_SERVICE, saved_username)
+        except KeyringError:
+            saved_password = None
+
+        if saved_password:
+            self.password_input.setText(saved_password)
+
+    def _save_login_preferences(self, username, password):
+        self.settings.setValue("auth/username", username)
+        remember_password = self.remember_password_checkbox.isChecked()
+        self.settings.setValue("auth/remember_password", remember_password)
+
+        if keyring is None:
+            if remember_password:
+                self.settings.setValue("auth/remember_password", False)
+                self.remember_password_checkbox.setChecked(False)
+                QMessageBox.warning(
+                    self,
+                    "无法记住密码",
+                    "当前环境未安装 keyring，密码不会被保存。",
+                )
+            return
+
+        try:
+            if remember_password:
+                keyring.set_password(KEYRING_SERVICE, username, password)
+            else:
+                self._delete_saved_password(username)
+        except KeyringError as exc:
+            self.settings.setValue("auth/remember_password", False)
+            self.remember_password_checkbox.setChecked(False)
+            QMessageBox.warning(self, "无法记住密码", str(exc))
+
+    def _delete_saved_password(self, username):
+        if not username or keyring is None:
+            return
+        try:
+            keyring.delete_password(KEYRING_SERVICE, username)
+        except PasswordDeleteError:
+            pass
+
     def _switch_page(self, index):
         if self.stack.currentIndex() == index:
             return
@@ -466,6 +544,7 @@ class LoginWindow(QDialog):
             return
 
         self.login_button.setText("欢迎回来")
+        self._save_login_preferences(username, password)
         self.login_success.emit(current_user)
         self.accept()
 
