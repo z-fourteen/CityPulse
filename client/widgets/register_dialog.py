@@ -4,12 +4,12 @@ from PyQt6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QLineEdit,
-    QMessageBox,
     QPushButton,
     QVBoxLayout,
 )
 
 from citywalk_backend.services.auth_service import AuthService
+from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 
 class RegisterDialog(QDialog):

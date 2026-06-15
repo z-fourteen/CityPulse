@@ -1,7 +1,6 @@
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
-    QMessageBox,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -10,6 +9,7 @@ from PyQt6.QtWidgets import (
 )
 
 from citywalk_backend.services.stats_service import StatsService
+from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 
 class StatsWidget(QWidget):

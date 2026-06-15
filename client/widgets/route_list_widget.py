@@ -3,7 +3,6 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
     QLabel,
-    QMessageBox,
     QPushButton,
     QSplitter,
     QTableWidget,
@@ -17,6 +16,7 @@ from citywalk_backend.services.collection_service import CollectionService
 from citywalk_backend.services.review_service import ReviewService
 
 from client.widgets.route_detail_widget import RouteDetailWidget
+from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 
 class RouteListWidget(QWidget):

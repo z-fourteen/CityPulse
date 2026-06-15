@@ -4,7 +4,6 @@ from PyQt6.QtWidgets import (
     QLabel,
     QListWidget,
     QListWidgetItem,
-    QMessageBox,
     QPushButton,
     QSplitter,
     QVBoxLayout,
@@ -16,6 +15,7 @@ from citywalk_backend.services.review_service import ReviewService
 from citywalk_backend.services.route_service import RouteService
 
 from client.widgets.route_detail_widget import RouteDetailWidget
+from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 
 class CollectionWidget(QWidget):

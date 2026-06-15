@@ -3,7 +3,6 @@ from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -11,6 +10,7 @@ from PyQt6.QtWidgets import (
 
 from citywalk_backend.services.collection_service import CollectionService
 from citywalk_backend.services.route_service import RouteService
+from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 
 class HomePage(QWidget):
