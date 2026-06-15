@@ -52,6 +52,7 @@ class MainWindow(QMainWindow):
 
         self.home_page.explore_requested.connect(lambda: self.switch_page(1))
         self.home_page.route_selected.connect(self.open_route)
+        self.profile_page.route_selected.connect(self.open_route)
 
         root_layout.addWidget(sidebar)
         root_layout.addWidget(self.stack, 1)

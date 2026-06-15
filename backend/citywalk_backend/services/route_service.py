@@ -16,6 +16,9 @@ class RouteService:
             raise ValueError("sort_by must be one of: hot, latest, rating.")
         return self.route_repository.list_published(city_id=city_id, theme_id=theme_id, sort_by=sort_by)
 
+    def list_created_routes(self, user_id, published_only=False):
+        return self.route_repository.list_by_creator(user_id, published_only=published_only)
+
     def get_route_detail(self, route_id, user_id=None, ip_address=None, record_view=True):
         route = self.route_repository.get_detail(route_id)
         if not route:

@@ -105,6 +105,38 @@ class RouteRepository:
             cursor.execute(sql, (route_id,))
             return cursor.fetchall()
 
+    def list_by_creator(self, creator_id, published_only=False):
+        status_filter = "AND r.`status` = 'published'" if published_only else ""
+        sql = f"""
+            SELECT
+                r.`route_id`,
+                r.`route_name`,
+                t.`theme_name`,
+                c.`city_name`,
+                r.`description`,
+                r.`cover_image_url`,
+                r.`status`,
+                r.`create_time`,
+                r.`update_time`,
+                r.`total_distance`,
+                r.`estimated_duration`,
+                rs.`view_count`,
+                rs.`collect_count`,
+                rs.`review_count`,
+                rs.`avg_rating`,
+                rs.`popularity_score`
+            FROM `Route` r
+            JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
+            JOIN `City` c ON r.`city_id` = c.`city_id`
+            JOIN `Route_Stats` rs ON r.`route_id` = rs.`route_id`
+            WHERE r.`creator_id` = %s
+              {status_filter}
+            ORDER BY r.`create_time` DESC, r.`route_id` DESC
+        """
+        with get_cursor() as cursor:
+            cursor.execute(sql, (creator_id,))
+            return cursor.fetchall()
+
     def add_view_log(self, route_id, user_id=None, ip_address=None):
         sql = """
             INSERT INTO `Route_View_Log` (`route_id`, `user_id`, `ip_address`)

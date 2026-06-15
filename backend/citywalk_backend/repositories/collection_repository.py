@@ -12,6 +12,9 @@ class CollectionRepository:
                 t.`theme_name`,
                 c.`city_name`,
                 uc.`collect_time`,
+                r.`cover_image_url`,
+                r.`total_distance`,
+                r.`estimated_duration`,
                 rs.`avg_rating`,
                 rs.`popularity_score`
             FROM `User_Collection` uc

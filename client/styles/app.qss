@@ -234,15 +234,172 @@ QWidget#homePaperCanvas {
     background: #E7DBC2;
 }
 
+QWidget#profilePaperCanvas {
+    background: #E7DBC2;
+}
+
 QScrollArea#homeMainScroll,
-QScrollArea#homeChipScroll {
+QScrollArea#homeChipScroll,
+QScrollArea#profileMainScroll {
     background: transparent;
     border: none;
 }
 
 QScrollArea#homeMainScroll QWidget,
-QScrollArea#homeChipScroll QWidget {
+QScrollArea#homeChipScroll QWidget,
+QScrollArea#profileMainScroll QWidget {
     background: transparent;
+}
+
+QWidget#profileContent {
+    background: transparent;
+}
+
+QLabel#profileName {
+    color: #252b22;
+    font-size: 28px;
+    font-weight: 800;
+}
+
+QLabel#profileMotto {
+    color: #715F4F;
+    font-family: "Georgia", "Times New Roman", serif;
+    font-size: 16px;
+    font-style: italic;
+}
+
+QFrame#profileMilestoneChip {
+    background: rgba(255, 253, 248, 162);
+    border: 1px solid rgba(184, 155, 114, 120);
+    border-radius: 8px;
+}
+
+QLabel#profileMilestoneNumber {
+    color: #3D4F41;
+    font-size: 18px;
+    font-weight: 800;
+}
+
+QLabel#profileMilestoneText {
+    color: #665D52;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+QWidget#profileTabBar {
+    background: rgba(255, 253, 248, 150);
+    border: 1px solid rgba(214, 197, 170, 170);
+    border-radius: 8px;
+}
+
+QPushButton#profileTabButton {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    color: #766657;
+    font-size: 15px;
+    font-weight: 700;
+    padding: 11px 8px 13px 8px;
+}
+
+QPushButton#profileTabButton:hover {
+    background: rgba(255, 255, 255, 88);
+    color: #3D4F41;
+}
+
+QPushButton#profileTabButton:checked {
+    color: #253024;
+    background: rgba(255, 255, 255, 118);
+}
+
+QLabel#profileSectionHint {
+    color: #73685D;
+    font-size: 13px;
+}
+
+QLabel#profileEmptyText {
+    background: rgba(255, 253, 248, 168);
+    border: 1px solid rgba(214, 197, 170, 170);
+    border-radius: 8px;
+    color: #73685D;
+    padding: 18px;
+}
+
+QFrame#shelfRouteCard {
+    background: rgba(255, 253, 248, 222);
+    border: 1px solid rgba(214, 197, 170, 205);
+    border-radius: 8px;
+}
+
+QFrame#shelfRouteCard:hover {
+    background: rgba(255, 253, 248, 242);
+    border-color: rgba(61, 79, 65, 150);
+}
+
+QLabel#shelfRouteTitle {
+    color: #2C251E;
+    font-size: 16px;
+    font-weight: 800;
+}
+
+QLabel#shelfRouteMeta,
+QLabel#shelfRouteDate {
+    color: #6B6055;
+    font-size: 12px;
+}
+
+QFrame#profileModeSwitch {
+    background: rgba(255, 253, 248, 176);
+    border: 1px solid rgba(214, 197, 170, 170);
+    border-radius: 8px;
+}
+
+QToolButton#profileModeButton {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    color: #6B6055;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 6px 12px;
+}
+
+QToolButton#profileModeButton:hover {
+    color: #3D4F41;
+    background: rgba(255, 255, 255, 86);
+}
+
+QToolButton#profileModeButton:checked {
+    color: #fffaf3;
+    background: #3D4F41;
+}
+
+QWidget#footprintMap {
+    background: transparent;
+}
+
+QFrame#timelineNode {
+    background: rgba(255, 253, 248, 174);
+    border: 1px solid rgba(214, 197, 170, 150);
+    border-radius: 8px;
+}
+
+QLabel#timelineDate {
+    color: #9A6232;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+QLabel#timelineTitle {
+    color: #2F2A24;
+    font-size: 16px;
+    font-weight: 800;
+}
+
+QLabel#timelineBody {
+    color: #665D52;
+    font-size: 13px;
+    line-height: 145%;
 }
 
 QLabel#homeHeadline {
