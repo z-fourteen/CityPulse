@@ -16,7 +16,7 @@ from client.style_loader import load_styles
 from client.widgets.audit_page import AuditPage
 from client.widgets.home_page import HomePage
 from client.widgets.profile_page import ProfilePage
-from client.widgets.route_list_widget import RouteListWidget
+from client.widgets.explore_page import ExplorePage
 
 
 class MainWindow(QMainWindow):
@@ -38,7 +38,7 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
 
         self.home_page = HomePage(self.current_user)
-        self.route_list_widget = RouteListWidget(self.current_user)
+        self.route_list_widget = ExplorePage(self.current_user)
         self.profile_page = ProfilePage(self.current_user)
 
         self.stack.addWidget(self.home_page)

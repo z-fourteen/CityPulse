@@ -1,0 +1,560 @@
+from pathlib import Path
+
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QPixmap
+from PyQt6.QtWidgets import (
+    QButtonGroup,
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QStackedLayout,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from citywalk_backend.services.collection_service import CollectionService
+from citywalk_backend.services.route_service import RouteService
+from client.widgets.explore_map_canvas import ExploreMapCanvas
+from client.widgets.route_detail_widget import RouteDetailWidget
+from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _asset_path(raw_path):
+    if not raw_path:
+        return None
+    cleaned = str(raw_path).replace("\\", "/").lstrip("/")
+    candidate = PROJECT_ROOT / cleaned
+    return candidate if candidate.exists() else None
+
+
+class MoodFilterBar(QFrame):
+    mood_changed = pyqtSignal(str)
+
+    MOODS = [
+        ("all", "全部"),
+        ("architecture", "老建筑"),
+        ("coffee", "咖啡香"),
+        ("shade", "树荫道"),
+        ("street", "烟火气"),
+    ]
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("moodFilterBar")
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(8)
+
+        for key, label in self.MOODS:
+            button = QToolButton()
+            button.setObjectName("moodChip")
+            button.setText(label)
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda checked=False, key=key: self.mood_changed.emit(key))
+            self.group.addButton(button)
+            layout.addWidget(button)
+            if key == "all":
+                button.setChecked(True)
+
+
+class HeatModePanel(QFrame):
+    heat_mode_changed = pyqtSignal(str)
+    zoom_in_requested = pyqtSignal()
+    zoom_out_requested = pyqtSignal()
+    reset_requested = pyqtSignal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("heatModePanel")
+
+        self.hot_button = QToolButton()
+        self.hot_button.setObjectName("heatModeButton")
+        self.hot_button.setText("街头热力")
+        self.hot_button.setCheckable(True)
+        self.hot_button.setChecked(True)
+        self.hot_button.clicked.connect(lambda: self._set_mode("hot"))
+
+        self.hidden_button = QToolButton()
+        self.hidden_button.setObjectName("heatModeButton")
+        self.hidden_button.setText("隐秘角落")
+        self.hidden_button.setCheckable(True)
+        self.hidden_button.clicked.connect(lambda: self._set_mode("hidden"))
+
+        zoom_in = QPushButton("+")
+        zoom_in.setObjectName("mapRoundButton")
+        zoom_in.clicked.connect(self.zoom_in_requested.emit)
+
+        zoom_out = QPushButton("-")
+        zoom_out.setObjectName("mapRoundButton")
+        zoom_out.clicked.connect(self.zoom_out_requested.emit)
+
+        reset = QPushButton("N")
+        reset.setObjectName("mapRoundButton")
+        reset.clicked.connect(self.reset_requested.emit)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
+        layout.addWidget(reset)
+        layout.addWidget(zoom_in)
+        layout.addWidget(zoom_out)
+        layout.addSpacing(6)
+        layout.addWidget(self.hot_button)
+        layout.addWidget(self.hidden_button)
+
+    def _set_mode(self, mode):
+        self.hot_button.setChecked(mode == "hot")
+        self.hidden_button.setChecked(mode == "hidden")
+        self.heat_mode_changed.emit(mode)
+
+
+class RouteMiniCard(QFrame):
+    clicked = pyqtSignal(int)
+
+    def __init__(self, route, parent=None):
+        super().__init__(parent)
+        self.route = route
+        self.setObjectName("exploreRouteMiniCard")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+        title = QLabel(route.get("route_name", "未命名路线"))
+        title.setObjectName("exploreRouteTitle")
+        title.setWordWrap(True)
+
+        meta = QLabel(
+            f"{route.get('city_name', '城市')} · {route.get('theme_name', '主题')} · "
+            f"{route.get('total_distance', 0)} km · {route.get('estimated_duration', 0)} min"
+        )
+        meta.setObjectName("exploreRouteMeta")
+        meta.setWordWrap(True)
+
+        score = QLabel(f"热议度 {route.get('popularity_score', 0)}")
+        score.setObjectName("exploreRouteScore")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(5)
+        layout.addWidget(title)
+        layout.addWidget(meta)
+        layout.addWidget(score)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.route["route_id"])
+        super().mousePressEvent(event)
+
+
+class PlaceBottomSheet(QFrame):
+    route_requested = pyqtSignal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("placeBottomSheet")
+        self.current_point = None
+        self._build_ui()
+
+    def _build_ui(self):
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(30)
+        shadow.setOffset(0, -8)
+        shadow.setColor(QColor(70, 45, 22, 54))
+        self.setGraphicsEffect(shadow)
+
+        self.image = QLabel()
+        self.image.setObjectName("placeImage")
+        self.image.setFixedSize(138, 92)
+        self.image.setScaledContents(True)
+
+        self.name = QLabel("选择一个地点")
+        self.name.setObjectName("placeName")
+        self.name.setWordWrap(True)
+
+        self.tags = QLabel("在地图上点击气泡，查看它的城市气息。")
+        self.tags.setObjectName("placeTags")
+        self.tags.setWordWrap(True)
+
+        self.route_button = QPushButton("看经过此地的路线")
+        self.route_button.setObjectName("footstepRouteButton")
+        self.route_button.setEnabled(False)
+        self.route_button.clicked.connect(self._emit_route)
+
+        right = QVBoxLayout()
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(6)
+        right.addWidget(self.name)
+        right.addWidget(self.tags)
+        right.addStretch()
+        right.addWidget(self.route_button, alignment=Qt.AlignmentFlag.AlignRight)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(16)
+        layout.addWidget(self.image)
+        layout.addLayout(right, 1)
+
+    def show_point(self, point):
+        self.current_point = point
+        self.name.setText(point.get("display_name") or point.get("poi_name", "城市角落"))
+        heat = int(point.get("heat_percent") or 0)
+        tags = point.get("tags") or []
+        self.tags.setText(" ｜ ".join(tags + [f"热议度 {heat}%"]))
+        self.route_button.setEnabled(bool(point.get("related_routes")))
+
+        pixmap = QPixmap()
+        image_path = _asset_path(point.get("image_url"))
+        if image_path:
+            pixmap = QPixmap(str(image_path))
+        if pixmap.isNull():
+            pixmap = QPixmap(self.image.size())
+            pixmap.fill(QColor("#c8b58d"))
+        self.image.setPixmap(pixmap)
+
+    def _emit_route(self):
+        if not self.current_point:
+            return
+        routes = self.current_point.get("related_routes") or []
+        if routes:
+            self.route_requested.emit(routes[0]["route_id"])
+
+
+class RelatedRoutePanel(QFrame):
+    route_selected = pyqtSignal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("relatedRoutePanel")
+        self._build_ui()
+
+    def _build_ui(self):
+        title = QLabel("经过此地的路线")
+        title.setObjectName("relatedRoutePanelTitle")
+        self.list_body = QWidget()
+        self.list_layout = QVBoxLayout(self.list_body)
+        self.list_layout.setContentsMargins(0, 0, 0, 0)
+        self.list_layout.setSpacing(8)
+
+        scroll = QScrollArea()
+        scroll.setObjectName("relatedRouteScroll")
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(self.list_body)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(10)
+        layout.addWidget(title)
+        layout.addWidget(scroll, 1)
+
+    def set_routes(self, routes):
+        while self.list_layout.count():
+            item = self.list_layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+
+        if not routes:
+            empty = QLabel("还没有路线经过这里。")
+            empty.setObjectName("exploreEmptyText")
+            empty.setWordWrap(True)
+            self.list_layout.addWidget(empty)
+        else:
+            for route in routes:
+                card = RouteMiniCard(route)
+                card.clicked.connect(self.route_selected.emit)
+                self.list_layout.addWidget(card)
+        self.list_layout.addStretch()
+
+
+class ExploreMapStage(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.map = ExploreMapCanvas(self)
+        self.mood_bar = MoodFilterBar(self)
+        self.heat_panel = HeatModePanel(self)
+        self.bottom_sheet = PlaceBottomSheet(self)
+        self.related_panel = RelatedRoutePanel(self)
+        self.related_panel.hide()
+
+    def resizeEvent(self, event):
+        self.layout_controls()
+        super().resizeEvent(event)
+
+    def layout_controls(self):
+        self.map.setGeometry(self.rect())
+
+        mood_width = min(560, max(420, self.width() - 360))
+        self.mood_bar.setGeometry((self.width() - mood_width) // 2, 20, mood_width, 52)
+
+        self.heat_panel.adjustSize()
+        self.heat_panel.setGeometry(self.width() - 176, 92, 134, 220)
+
+        bottom_margin = 24
+        sheet_height = 124
+        if self.related_panel.isVisible():
+            panel_width = min(330, max(260, self.width() // 3))
+            self.related_panel.setGeometry(
+                self.width() - panel_width - 24,
+                self.height() - 270 - bottom_margin,
+                panel_width,
+                270,
+            )
+            sheet_right = panel_width + 42
+        else:
+            sheet_right = 24
+
+        self.bottom_sheet.setGeometry(
+            24,
+            self.height() - sheet_height - bottom_margin,
+            max(420, self.width() - 24 - sheet_right),
+            sheet_height,
+        )
+
+        for widget in (self.mood_bar, self.heat_panel, self.bottom_sheet, self.related_panel):
+            widget.raise_()
+
+
+class ExplorePage(QWidget):
+    def __init__(self, current_user, parent=None):
+        super().__init__(parent)
+        self.current_user = current_user
+        self.route_service = RouteService()
+        self.collection_service = CollectionService()
+        self.routes = []
+        self.route_details = {}
+        self.points = []
+        self.filtered_points = []
+        self.current_route_id = None
+        self.current_mood = "all"
+        self.heat_mode = "hot"
+        self.is_collected = False
+        self._build_ui()
+        self.refresh()
+
+    def _build_ui(self):
+        self.setObjectName("explorePage")
+
+        self.stage = ExploreMapStage()
+        self.map = self.stage.map
+        self.mood_bar = self.stage.mood_bar
+        self.heat_panel = self.stage.heat_panel
+        self.bottom_sheet = self.stage.bottom_sheet
+        self.related_panel = self.stage.related_panel
+
+        self.map.point_selected.connect(self._select_point)
+        self.mood_bar.mood_changed.connect(self._set_mood)
+        self.heat_panel.heat_mode_changed.connect(self._set_heat_mode)
+        self.heat_panel.zoom_in_requested.connect(self.map.zoom_in)
+        self.heat_panel.zoom_out_requested.connect(self.map.zoom_out)
+        self.heat_panel.reset_requested.connect(self.map.reset_view)
+        self.bottom_sheet.route_requested.connect(self._show_related_routes_for_route)
+        self.related_panel.route_selected.connect(self.open_route)
+
+        self.detail = RouteDetailWidget()
+        self.detail.favorite_toggled.connect(self._toggle_favorite)
+        self.detail.review_submitted.connect(self._submit_review)
+        self.detail.refresh_requested.connect(self._refresh_current_route)
+
+        detail_shell = QWidget()
+        detail_layout = QVBoxLayout(detail_shell)
+        detail_layout.setContentsMargins(24, 20, 24, 24)
+        detail_layout.setSpacing(10)
+        back_button = QPushButton("返回探索地图")
+        back_button.setObjectName("linkButton")
+        back_button.clicked.connect(lambda: self.pages.setCurrentWidget(self.stage))
+        detail_layout.addWidget(back_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        detail_layout.addWidget(self.detail, 1)
+        self.detail_shell = detail_shell
+
+        self.pages = QStackedLayout(self)
+        self.pages.setContentsMargins(0, 0, 0, 0)
+        self.pages.addWidget(self.stage)
+        self.pages.addWidget(self.detail_shell)
+
+    def refresh(self):
+        try:
+            self.routes = self.route_service.list_routes(sort_by="hot")
+            self._load_route_details()
+            self._build_points()
+            self._apply_filters()
+        except Exception as exc:
+            QMessageBox.warning(self, "探索页加载失败", str(exc))
+            self.routes = []
+            self.points = []
+            self.map.set_points([])
+
+    def open_route(self, route_id):
+        self.current_route_id = route_id
+        self.pages.setCurrentWidget(self.detail_shell)
+        self._load_route_detail_into_panel(route_id)
+
+    def _load_route_details(self):
+        self.route_details = {}
+        for route in self.routes:
+            route_id = route["route_id"]
+            try:
+                self.route_details[route_id] = self.route_service.get_route_detail(
+                    route_id,
+                    user_id=self.current_user.get("user_id"),
+                    ip_address="127.0.0.1",
+                    record_view=False,
+                )
+            except Exception:
+                self.route_details[route_id] = {"route": route, "pois": [], "reviews": []}
+
+    def _build_points(self):
+        by_poi = {}
+        route_lookup = {route["route_id"]: route for route in self.routes}
+        for route_id, detail in self.route_details.items():
+            route = route_lookup.get(route_id, detail.get("route", {}))
+            for poi in detail.get("pois", []):
+                poi_id = poi["poi_id"]
+                point = by_poi.setdefault(
+                    poi_id,
+                    {
+                        **poi,
+                        "route_count": 0,
+                        "score": 0.0,
+                        "related_routes": [],
+                    },
+                )
+                point["route_count"] += 1
+                point["score"] += float(route.get("popularity_score") or 0)
+                if route not in point["related_routes"]:
+                    point["related_routes"].append(route)
+
+        max_score = max([point["score"] for point in by_poi.values()] or [1])
+        for point in by_poi.values():
+            point["heat_percent"] = round(point["score"] / max_score * 100)
+            point["is_hidden"] = point["route_count"] <= 1 and point["heat_percent"] < 78
+            point["tags"] = self._tags_for_point(point)
+            point["display_name"] = self._display_name(point)
+        self.points = list(by_poi.values())
+
+    def _tags_for_point(self, point):
+        category = point.get("category_name") or "城市角落"
+        if self._mood_for_point(point) == "architecture":
+            mood = "法式复古" if "上海" in point.get("city_name", "") else "历史肌理"
+        elif self._mood_for_point(point) == "shade":
+            mood = "适合慢走"
+        elif self._mood_for_point(point) == "street":
+            mood = "烟火正浓"
+        else:
+            mood = "极其安静" if point.get("is_hidden") else "漫游者热议"
+        return [f"#{category}", f"#{mood}"]
+
+    def _display_name(self, point):
+        name = point.get("poi_name", "城市角落")
+        if point.get("is_hidden"):
+            return f"{name} · 小众宝藏"
+        return f"{name} · 城市脉搏"
+
+    def _mood_for_point(self, point):
+        text = " ".join(
+            str(point.get(key) or "")
+            for key in ("poi_name", "category_name", "description", "address")
+        )
+        if any(token in text for token in ("建筑", "古建", "纪念", "会址", "大楼", "故宫")):
+            return "architecture"
+        if any(token in text for token in ("咖啡", "书店", "文艺", "创意", "田子坊")):
+            return "coffee"
+        if any(token in text for token in ("公园", "湖", "树", "西湖", "景山")):
+            return "shade"
+        if any(token in text for token in ("街", "巷", "餐", "食", "胡同", "坊")):
+            return "street"
+        return "architecture"
+
+    def _apply_filters(self):
+        if self.current_mood == "all":
+            points = self.points
+        else:
+            points = [point for point in self.points if self._mood_for_point(point) == self.current_mood]
+
+        if self.heat_mode == "hidden":
+            points = sorted(points, key=lambda item: (item.get("route_count", 0), -item.get("heat_percent", 0)))
+        else:
+            points = sorted(points, key=lambda item: item.get("score", 0), reverse=True)
+
+        self.filtered_points = points
+        self.map.set_points(points)
+        self.map.set_heat_mode(self.heat_mode)
+
+    def _set_mood(self, mood):
+        self.current_mood = mood
+        self.related_panel.hide()
+        self.stage.layout_controls()
+        self._apply_filters()
+
+    def _set_heat_mode(self, mode):
+        self.heat_mode = mode
+        self.related_panel.hide()
+        self.stage.layout_controls()
+        self._apply_filters()
+
+    def _select_point(self, point):
+        self.bottom_sheet.show_point(point)
+        self.related_panel.set_routes(point.get("related_routes") or [])
+        self.related_panel.show()
+        self.stage.layout_controls()
+        self.map.select_poi(point["poi_id"])
+
+    def _show_related_routes_for_route(self, route_id):
+        self.open_route(route_id)
+
+    def _load_route_detail_into_panel(self, route_id):
+        try:
+            data = self.route_service.get_route_detail(
+                route_id,
+                user_id=self.current_user["user_id"],
+                ip_address="127.0.0.1",
+                record_view=True,
+            )
+            self.is_collected = self.collection_service.is_collected(self.current_user["user_id"], route_id)
+            self.detail.show_route(data, is_collected=self.is_collected)
+            self.map.set_route_points(data.get("pois") or [])
+        except Exception as exc:
+            QMessageBox.critical(self, "路线加载失败", str(exc))
+
+    def _refresh_current_route(self):
+        if self.current_route_id is None:
+            return
+        self._load_route_detail_into_panel(self.current_route_id)
+        self.refresh()
+
+    def _toggle_favorite(self):
+        if self.current_route_id is None:
+            return
+        try:
+            if self.detail.is_collected:
+                self.collection_service.cancel_collection(self.current_user["user_id"], self.current_route_id)
+                QMessageBox.information(self, "收藏", "已取消收藏。")
+            else:
+                self.collection_service.collect_route(self.current_user["user_id"], self.current_route_id)
+                QMessageBox.information(self, "收藏", "已收藏这条路线。")
+            self._refresh_current_route()
+        except Exception as exc:
+            QMessageBox.critical(self, "收藏失败", str(exc))
+
+    def _submit_review(self, rating, comment):
+        if self.current_route_id is None:
+            return
+        try:
+            from citywalk_backend.services.review_service import ReviewService
+
+            ReviewService().submit_review(self.current_user["user_id"], self.current_route_id, rating, comment)
+            QMessageBox.information(self, "评价", "已写下你的感受。")
+            self._refresh_current_route()
+        except Exception as exc:
+            QMessageBox.critical(self, "评价失败", str(exc))
