@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from citywalk_backend.services.auth_service import AuthService
 from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPixmap
 from PyQt6.QtWidgets import (
@@ -17,11 +18,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from citywalk_backend.services.auth_service import AuthService
 from client.widgets.auth_title_bar import AuthTitleBar
 from client.widgets.footstep_button import FootstepButton
 from client.widgets.rounded_image_widget import RoundedImageWidget
-
 
 RESOURCE_DIR = Path(__file__).resolve().parents[1] / "resources" / "auth"
 
@@ -35,7 +34,7 @@ class LoginWindow(QDialog):
         self.setWindowTitle("CityPulse")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setMinimumSize(960, 660)
+        self.setMinimumSize(940, 620)
         self._build_ui()
 
     def _build_ui(self):
@@ -43,9 +42,9 @@ class LoginWindow(QDialog):
         frame.setObjectName("authWindowFrame")
 
         shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(34)
-        shadow.setOffset(0, 14)
-        shadow.setColor(QColor(60, 42, 24, 90))
+        shadow.setBlurRadius(26)
+        shadow.setOffset(0, 8)
+        shadow.setColor(QColor(60, 42, 24, 82))
         frame.setGraphicsEffect(shadow)
 
         brand_panel = self._build_brand_panel()
@@ -62,21 +61,31 @@ class LoginWindow(QDialog):
         frame_layout = QVBoxLayout(frame)
         frame_layout.setContentsMargins(0, 0, 0, 0)
         frame_layout.setSpacing(0)
-        frame_layout.addWidget(AuthTitleBar(frame))
+        self.title_bar = AuthTitleBar(frame)
+        frame_layout.addWidget(self.title_bar)
         frame_layout.addWidget(content, 1)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setContentsMargins(10, 10, 10, 10)
         layout.addWidget(frame)
 
     def _build_brand_panel(self):
         panel = QFrame()
         panel.setObjectName("authBrandPanel")
 
+        shadow_layer = QLabel(panel)
+        shadow_layer.setObjectName("authBrandLeafShadow")
+        shadow_layer.setPixmap(QPixmap(str(RESOURCE_DIR / "leaf_shadow.png")))
+        shadow_layer.setScaledContents(True)
+        shadow_effect = QGraphicsOpacityEffect(shadow_layer)
+        shadow_effect.setOpacity(0.34)
+        shadow_layer.setGraphicsEffect(shadow_effect)
+        shadow_layer.lower()
+
         title = QLabel("CityPulse")
         title.setObjectName("loginTitle")
 
-        slogan = QLabel("在街角、书页与咖啡香里，读懂一座城市。")
+        slogan = QLabel("用脚步读懂一座城市。")
         slogan.setObjectName("loginSlogan")
 
         quote = QLabel("A city is best read on foot.")
@@ -89,8 +98,12 @@ class LoginWindow(QDialog):
         footnote = QLabel("City Walk / Local Stories / Hidden Corners")
         footnote.setObjectName("authFootnote")
 
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(42, 42, 42, 34)
+        content = QWidget(panel)
+        content.setObjectName("authBrandContent")
+        content.raise_()
+
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(48, 18, 48, 34)
         layout.setSpacing(12)
         layout.addWidget(title)
         layout.addWidget(quote)
@@ -99,6 +112,10 @@ class LoginWindow(QDialog):
         layout.addWidget(illustration, 1)
         layout.addSpacing(14)
         layout.addWidget(footnote)
+
+        panel_layout = QVBoxLayout(panel)
+        panel_layout.setContentsMargins(0, 0, 0, 0)
+        panel_layout.addWidget(content)
         return panel
 
     def _build_form_panel(self):
@@ -122,13 +139,33 @@ class LoginWindow(QDialog):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(54, 64, 54, 54)
         layout.addWidget(self.stack)
+        self.stack.raise_()
         return panel
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         for panel in self.findChildren(QFrame, "authFormPanel"):
             for shadow_layer in panel.findChildren(QLabel, "authLeafShadow"):
-                shadow_layer.setGeometry(panel.rect())
+                width = max(panel.width(), 1)
+                height = max(panel.height(), 1)
+                shadow_layer.setGeometry(
+                    -int(width * 0.06),
+                    -int(height * 0.08),
+                    int(width * 1.16),
+                    int(height * 1.12),
+                )
+        for panel in self.findChildren(QFrame, "authBrandPanel"):
+            for shadow_layer in panel.findChildren(QLabel, "authBrandLeafShadow"):
+                width = max(panel.width(), 1)
+                height = max(panel.height(), 1)
+                shadow_layer.setGeometry(
+                    -int(width * 0.34),
+                    int(height * 0.28),
+                    int(width * 1.26),
+                    int(height * 0.82),
+                )
+            for content in panel.findChildren(QWidget, "authBrandContent"):
+                content.setGeometry(panel.rect())
 
     def _build_login_page(self):
         page = QWidget()
@@ -274,7 +311,9 @@ class LoginWindow(QDialog):
         animation.setStartValue(0.0)
         animation.setEndValue(1.0)
         animation.setEasingCurve(QEasingCurve.Type.OutCubic)
-        animation.finished.connect(lambda: self.stack.currentWidget().setGraphicsEffect(None))
+        animation.finished.connect(
+            lambda: self.stack.currentWidget().setGraphicsEffect(None)
+        )
         self._page_animation = animation
         animation.start()
 
