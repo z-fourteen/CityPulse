@@ -1,7 +1,12 @@
+import re
+
 from pymysql.err import IntegrityError
 
 from citywalk_backend.core.security import has_role, hash_password, verify_password
 from citywalk_backend.repositories.user_repository import UserRepository
+
+
+MAINLAND_CHINA_MOBILE_PATTERN = re.compile(r"^1[3-9]\d{9}$")
 
 
 class AuthService:
@@ -30,6 +35,8 @@ class AuthService:
             raise ValueError("Username is required.")
         if not phone_number:
             raise ValueError("Phone number is required.")
+        if not MAINLAND_CHINA_MOBILE_PATTERN.fullmatch(phone_number):
+            raise ValueError("Phone number must be a valid mainland China mobile number.")
         if len(password) < 6:
             raise ValueError("Password must be at least 6 characters.")
 

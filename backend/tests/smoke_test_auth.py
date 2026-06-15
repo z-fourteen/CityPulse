@@ -21,6 +21,23 @@ def main():
     connection = get_connection()
 
     try:
+        invalid_phone_numbers = [
+            "12345",
+            "12900009999",
+            "199abc99999",
+            "23800009999",
+        ]
+        for invalid_phone in invalid_phone_numbers:
+            assert_raises(
+                ValueError,
+                lambda invalid_phone=invalid_phone: auth.register(
+                    f"auth_bad_phone_{invalid_phone}",
+                    "citypulse123",
+                    invalid_phone,
+                ),
+                f"invalid phone {invalid_phone}",
+            )
+
         registered = auth.register("auth_test_user", "citypulse123", "13900009999")
         if registered["role"] != "user":
             raise AssertionError("registered user role should be user")

@@ -27,7 +27,8 @@ CREATE TABLE `User` (
     `role` ENUM('user', 'editor', 'admin') NOT NULL DEFAULT 'user',
     `register_time` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `last_login` TIMESTAMP NULL DEFAULT NULL,
-    PRIMARY KEY (`user_id`)
+    PRIMARY KEY (`user_id`),
+    CONSTRAINT `chk_user_phone_number` CHECK (`phone_number` REGEXP '^1[3-9][0-9]{9}$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `Theme` (
