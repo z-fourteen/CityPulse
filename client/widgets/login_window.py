@@ -14,6 +14,8 @@ from PyQt6.QtWidgets import (
 )
 
 from citywalk_backend.services.auth_service import AuthService
+from client.widgets.auth_illustration_widget import AuthIllustrationWidget
+from client.widgets.footstep_button import FootstepButton
 
 
 class LoginWindow(QDialog):
@@ -53,39 +55,23 @@ class LoginWindow(QDialog):
         slogan = QLabel("在街角、书页与咖啡香里，读懂一座城市。")
         slogan.setObjectName("loginSlogan")
 
-        map_card = QFrame()
-        map_card.setObjectName("authMapCard")
-        map_layout = QVBoxLayout(map_card)
-        map_layout.setContentsMargins(24, 22, 24, 22)
-        map_layout.setSpacing(10)
+        quote = QLabel("A city is best read on foot.")
+        quote.setObjectName("authQuote")
 
-        route_label = QLabel("今日漫游")
-        route_label.setObjectName("authMapEyebrow")
-
-        route_title = QLabel("旧书店 - 梧桐路 - 黄昏咖啡馆")
-        route_title.setObjectName("authMapTitle")
-        route_title.setWordWrap(True)
-
-        route_hint = QLabel("慢下来，城市会把故事递给你。")
-        route_hint.setObjectName("authMapHint")
-        route_hint.setWordWrap(True)
-
-        map_layout.addWidget(route_label)
-        map_layout.addWidget(route_title)
-        map_layout.addStretch()
-        map_layout.addWidget(route_hint)
+        illustration = AuthIllustrationWidget()
 
         footnote = QLabel("City Walk / Local Stories / Hidden Corners")
         footnote.setObjectName("authFootnote")
 
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(42, 44, 42, 36)
-        layout.setSpacing(18)
+        layout.setContentsMargins(42, 42, 42, 34)
+        layout.setSpacing(12)
         layout.addWidget(title)
+        layout.addWidget(quote)
         layout.addWidget(slogan)
-        layout.addStretch()
-        layout.addWidget(map_card)
-        layout.addStretch()
+        layout.addSpacing(14)
+        layout.addWidget(illustration, 1)
+        layout.addSpacing(8)
         layout.addWidget(footnote)
         return panel
 
@@ -109,10 +95,10 @@ class LoginWindow(QDialog):
         eyebrow = QLabel("欢迎回来")
         eyebrow.setObjectName("authEyebrow")
 
-        heading = QLabel("继续你的城市漫游")
+        heading = QLabel("今天去哪里漫游？")
         heading.setObjectName("authHeading")
 
-        subheading = QLabel("登录后收藏路线、记录足迹，发现更多带着生活气息的地点。")
+        subheading = QLabel("登录以同步你的城市足迹。")
         subheading.setObjectName("authSubheading")
         subheading.setWordWrap(True)
 
@@ -126,7 +112,7 @@ class LoginWindow(QDialog):
         self.password_input.setPlaceholderText("密码")
         self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
 
-        self.login_button = QPushButton("登录")
+        self.login_button = FootstepButton("登录")
         self.login_button.setObjectName("primaryButton")
         self.login_button.clicked.connect(self._login)
 
@@ -198,7 +184,7 @@ class LoginWindow(QDialog):
         self.confirm_password_input.setEchoMode(QLineEdit.EchoMode.Password)
         self.confirm_password_input.setPlaceholderText("再次输入密码")
 
-        self.register_submit_button = QPushButton("注册")
+        self.register_submit_button = FootstepButton("注册")
         self.register_submit_button.setObjectName("primaryButton")
         self.register_submit_button.clicked.connect(self._register)
 

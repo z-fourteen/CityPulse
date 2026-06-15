@@ -5,37 +5,49 @@ QWidget {
 }
 
 QDialog, QMainWindow {
-    background: #f4eee3;
+    background: #f5ead8;
 }
 
 QFrame#authShell {
-    background: #fbf7ee;
-    border: 1px solid #e1d4c0;
-    border-radius: 18px;
+    background: qradialgradient(cx:0.20, cy:0.12, radius:0.82,
+                                fx:0.16, fy:0.08,
+                                stop:0 #fff6df,
+                                stop:0.42 #f7ead8,
+                                stop:1 #efe4d5);
+    border: 1px solid #ddcfbc;
+    border-radius: 20px;
 }
 
 QFrame#authBrandPanel {
-    background: #d9b37b;
-    border-top-left-radius: 18px;
-    border-bottom-left-radius: 18px;
+    background: transparent;
+    border-top-left-radius: 20px;
+    border-bottom-left-radius: 20px;
 }
 
 QFrame#authFormPanel {
-    background: #fbf7ee;
-    border-top-right-radius: 18px;
-    border-bottom-right-radius: 18px;
+    background: rgba(255, 253, 248, 216);
+    border-left: 1px solid #e5d8c5;
+    border-top-right-radius: 20px;
+    border-bottom-right-radius: 20px;
 }
 
 QLabel#loginTitle {
-    color: #2e261f;
-    font-size: 38px;
+    color: #253024;
+    font-size: 40px;
     font-weight: 800;
 }
 
 QLabel#loginSlogan {
-    color: #5f4936;
+    color: #5b6450;
     font-size: 16px;
     line-height: 150%;
+}
+
+QLabel#authQuote {
+    color: #8a5f35;
+    font-family: "Georgia", "Times New Roman", serif;
+    font-size: 18px;
+    font-style: italic;
 }
 
 QFrame#authMapCard {
@@ -59,29 +71,29 @@ QLabel#authMapTitle {
 
 QLabel#authMapHint,
 QLabel#authFootnote {
-    color: #66513d;
+    color: #687057;
     font-size: 13px;
 }
 
 QLabel#authEyebrow {
-    color: #9a6232;
+    color: #6f7d54;
     font-size: 13px;
     font-weight: 700;
 }
 
 QLabel#authHeading {
-    color: #2f2a24;
-    font-size: 28px;
+    color: #253024;
+    font-size: 30px;
     font-weight: 800;
 }
 
 QLabel#authSubheading {
-    color: #73685d;
+    color: #6c7768;
     font-size: 14px;
 }
 
 QLabel#authInlineText {
-    color: #73685d;
+    color: #6c7768;
     font-size: 13px;
 }
 
@@ -218,16 +230,17 @@ QPushButton:hover {
 }
 
 QPushButton#primaryButton {
-    background: #a7653d;
+    background: #9d6b43;
     color: #fffaf3;
-    border-color: #965935;
-    border-radius: 10px;
+    border-color: #8b5c38;
+    border-radius: 14px;
     padding: 11px 16px;
     font-weight: 700;
 }
 
 QPushButton#primaryButton:hover {
-    background: #925532;
+    background: #7f8b5f;
+    border-color: #6d784f;
 }
 
 QPushButton#primaryButton:disabled {
@@ -241,13 +254,13 @@ QPushButton#linkButtonMuted {
     background: transparent;
     border: none;
     padding: 3px 2px;
-    color: #9a6232;
+    color: #7f8b5f;
     font-weight: 700;
 }
 
 QPushButton#linkButton:hover,
 QPushButton#linkButtonMuted:hover {
-    color: #6f4323;
+    color: #5d6744;
     background: transparent;
 }
 
@@ -277,19 +290,19 @@ QListWidget, QTableWidget, QTextEdit {
 
 QLineEdit, QComboBox, QDoubleSpinBox {
     background: #fffdf8;
-    border: 1px solid #d8c6ad;
-    border-radius: 9px;
-    padding: 10px 12px;
+    border: 1px solid #b9c1bc;
+    border-radius: 14px;
+    padding: 11px 13px;
     selection-background-color: #d9b37b;
 }
 
 QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {
-    border-color: #a7653d;
+    border-color: #7f8b5f;
     background: #ffffff;
 }
 
 QLineEdit#authInput {
-    min-height: 22px;
+    min-height: 25px;
 }
 
 QHeaderView::section {
