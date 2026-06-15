@@ -7,16 +7,17 @@ DEMO_USERS = ("alice", "bob_editor", "admin")
 
 
 def main():
-    password_hash = hash_password(DEMO_PASSWORD)
-    placeholders = ", ".join(["%s"] * len(DEMO_USERS))
-    sql = f"""
+    sql = """
         UPDATE `User`
         SET `password` = %s
-        WHERE `username` IN ({placeholders})
+        WHERE `username` = %s
     """
     with get_cursor(commit=True) as cursor:
-        cursor.execute(sql, (password_hash, *DEMO_USERS))
-        print(f"Updated demo passwords for {cursor.rowcount} users.")
+        updated = 0
+        for username in DEMO_USERS:
+            cursor.execute(sql, (hash_password(DEMO_PASSWORD), username))
+            updated += cursor.rowcount
+        print(f"Updated demo passwords for {updated} users.")
         print(f"Demo password: {DEMO_PASSWORD}")
 
 
