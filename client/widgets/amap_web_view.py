@@ -42,6 +42,7 @@ class AMapBridge(QObject):
 
 class AMapWebView(QWidget):
     point_selected = pyqtSignal(dict)
+    item_selected = pyqtSignal(dict)
     map_ready = pyqtSignal()
     map_failed = pyqtSignal(str)
 
@@ -49,6 +50,7 @@ class AMapWebView(QWidget):
         super().__init__(parent)
         self._pending_points = []
         self._pending_route_points = []
+        self._pending_selected_points = []
         self._pending_heat_mode = "hot"
         self._is_web_ready = False
         self.is_available = False
@@ -79,6 +81,10 @@ class AMapWebView(QWidget):
         self._pending_route_points = list(route_points or [])
         self._run_js("setRoutePoints", self._pending_route_points)
 
+    def set_selected_points(self, points):
+        self._pending_selected_points = list(points or [])
+        self._run_js("setSelectedPoints", self._pending_selected_points)
+
     def set_heat_mode(self, mode):
         self._pending_heat_mode = mode or "hot"
         self._run_js("setHeatMode", self._pending_heat_mode)
@@ -107,6 +113,7 @@ class AMapWebView(QWidget):
         self.web_view = QWebEngineView(self)
         self.bridge = AMapBridge(self)
         self.bridge.point_selected.connect(self.point_selected.emit)
+        self.bridge.point_selected.connect(self.item_selected.emit)
         self.bridge.map_ready.connect(self._on_map_ready)
         self.bridge.map_failed.connect(self._on_map_failed)
 
@@ -146,6 +153,7 @@ class AMapWebView(QWidget):
         self._is_web_ready = True
         self.set_heat_mode(self._pending_heat_mode)
         self.set_points(self._pending_points)
+        self.set_selected_points(self._pending_selected_points)
         self.set_route_points(self._pending_route_points)
         self.map_ready.emit()
 

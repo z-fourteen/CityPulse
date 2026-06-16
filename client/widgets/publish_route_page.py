@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSlider,
+    QStackedLayout,
     QVBoxLayout,
     QWidget,
 )
@@ -26,6 +27,7 @@ from PyQt6.QtWidgets import (
 from citywalk_backend.services.city_service import CityService
 from citywalk_backend.services.poi_service import POIService
 from citywalk_backend.services.route_service import RouteService
+from client.widgets.amap_web_view import AMapWebView
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 
@@ -211,6 +213,80 @@ class PublishMapCanvas(QWidget):
             y = rect.bottom() - (lat - min_lat) / lat_span * rect.height()
             points.append((poi, QPointF(x, y)))
         return points
+
+
+class PublishMapView(QWidget):
+    poi_added = pyqtSignal(dict)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.pois = []
+        self.filtered_pois = []
+        self.selected_pois = []
+        self.keyword = ""
+
+        self.layout = QStackedLayout(self)
+        self.layout.setContentsMargins(0, 0, 0, 0)
+
+        self.fallback_map = PublishMapCanvas(self)
+        self.web_map = AMapWebView(self)
+        self.layout.addWidget(self.fallback_map)
+        self.layout.addWidget(self.web_map)
+        self.layout.setCurrentWidget(self.fallback_map)
+
+        self.fallback_map.poi_added.connect(self.poi_added.emit)
+        self.web_map.item_selected.connect(self.poi_added.emit)
+        self.web_map.map_ready.connect(self._show_web_map)
+        self.web_map.map_failed.connect(self._show_fallback_map)
+        if not self.web_map.is_available:
+            self._show_fallback_map()
+
+    def set_pois(self, pois):
+        self.pois = list(pois or [])
+        self._apply_filter()
+
+    def filter_pois(self, keyword):
+        self.keyword = (keyword or "").strip().lower()
+        self._apply_filter()
+
+    def set_selected_pois(self, pois):
+        self.selected_pois = [self._normalize_poi(poi, selected=True, index=index) for index, poi in enumerate(pois or [])]
+        self.fallback_map.set_selected_pois(list(pois or []))
+        self.web_map.set_selected_points(self.selected_pois)
+
+    def _apply_filter(self):
+        if not self.keyword:
+            source = self.pois
+        else:
+            source = [
+                poi for poi in self.pois
+                if self.keyword in " ".join(
+                    str(poi.get(key) or "")
+                    for key in ("poi_name", "address", "category_name", "city_name")
+                ).lower()
+            ]
+        self.filtered_pois = [self._normalize_poi(poi) for poi in source]
+        self.fallback_map.set_pois(source)
+        self.web_map.set_points(self.filtered_pois)
+        self.web_map.set_selected_points(self.selected_pois)
+
+    def _show_web_map(self):
+        self.layout.setCurrentWidget(self.web_map)
+        self.web_map.set_points(self.filtered_pois)
+        self.web_map.set_selected_points(self.selected_pois)
+
+    def _show_fallback_map(self, _message=None):
+        self.layout.setCurrentWidget(self.fallback_map)
+
+    def _normalize_poi(self, poi, selected=False, index=None):
+        normalized = dict(poi)
+        normalized["marker_type"] = "footstep" if selected else "pulse"
+        normalized["marker_size"] = 30 if selected else 22
+        normalized["marker_level"] = "high" if selected else "medium"
+        normalized["marker_label"] = normalized.get("poi_name") or "POI"
+        if index is not None:
+            normalized["marker_index"] = index + 1
+        return normalized
 
 
 class ThemeChip(QPushButton):
@@ -472,7 +548,7 @@ class PublishRoutePage(PublishPaperCanvas):
         self.refresh()
 
     def _build_ui(self):
-        self.map_canvas = PublishMapCanvas()
+        self.map_canvas = PublishMapView()
         self.map_canvas.poi_added.connect(self._add_poi)
 
         map_search = QLineEdit()

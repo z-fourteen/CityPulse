@@ -137,6 +137,7 @@
     let routeOuterPolyline = null;
     let routeInnerPolyline = null;
     let routeMarkers = [];
+    let selectedPointMarkers = [];
     let selectedPoiId = null;
     let heatMode = "hot";
 
@@ -197,6 +198,44 @@
       marker.on("mouseout", () => popup.close());
       marker.setMap(map);
       markers.set(String(point.poi_id), { marker, markerNode, popup, point });
+    }
+
+    function makeSelectedPointMarker(point, index) {
+      const node = document.createElement("div");
+      node.className = "citypulse-footstep is-selected";
+      node.style.setProperty("--marker-size", "28px");
+      node.title = point.poi_name || point.marker_label || "";
+
+      const marker = new AMap.Marker({
+        position: [Number(point.longitude), Number(point.latitude)],
+        content: node,
+        anchor: "center",
+        zIndex: 28 + index
+      });
+
+      const label = new AMap.Text({
+        text: String(index + 1),
+        position: [Number(point.longitude), Number(point.latitude)],
+        anchor: "center",
+        zIndex: 29 + index,
+        style: {
+          "background": "rgba(255, 248, 232, 0.92)",
+          "border": "1px solid rgba(148, 71, 23, 0.54)",
+          "border-radius": "50%",
+          "color": "#71320d",
+          "font-size": "11px",
+          "font-weight": "700",
+          "height": "18px",
+          "line-height": "17px",
+          "min-width": "18px",
+          "padding": "0",
+          "text-align": "center"
+        }
+      });
+
+      marker.setMap(map);
+      label.setMap(map);
+      selectedPointMarkers.push(marker, label);
     }
 
     function fitMarkers() {
@@ -271,6 +310,11 @@
       routeMarkers = [];
     }
 
+    function clearSelectedPoints() {
+      selectedPointMarkers.forEach((marker) => marker.setMap(null));
+      selectedPointMarkers = [];
+    }
+
     window.citypulseMap = {
       setHeatMode(mode) {
         heatMode = mode || "hot";
@@ -289,6 +333,15 @@
 
       setRoutePoints(points) {
         drawRoute(points || []);
+        fitMarkers();
+      },
+
+      setSelectedPoints(points) {
+        clearSelectedPoints();
+        drawRoute(points || []);
+        (points || [])
+          .filter((point) => point.latitude && point.longitude)
+          .forEach(makeSelectedPointMarker);
         fitMarkers();
       },
 
