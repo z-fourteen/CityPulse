@@ -19,7 +19,6 @@ from PyQt6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSlider,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -89,7 +88,8 @@ class PublishMapCanvas(QWidget):
         self.pois = []
         self.filtered_pois = []
         self.selected_pois = []
-        self.setMinimumHeight(520)
+        self.setMinimumHeight(360)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMouseTracking(True)
 
     def set_pois(self, pois):
@@ -232,7 +232,8 @@ class CoverDropZone(QFrame):
         self.pixmap = QPixmap()
         self.setAcceptDrops(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumHeight(150)
+        self.setMinimumHeight(122)
+        self.setMaximumHeight(138)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -541,7 +542,7 @@ class PublishRoutePage(PublishPaperCanvas):
         timeline_scroll.setWidgetResizable(True)
         timeline_scroll.setFrameShape(QFrame.Shape.NoFrame)
         timeline_scroll.setWidget(self.timeline)
-        timeline_scroll.setMinimumHeight(230)
+        timeline_scroll.setMinimumHeight(150)
 
         preview = QPushButton("预览我的手账")
         preview.setObjectName("publishPreviewButton")
@@ -554,8 +555,8 @@ class PublishRoutePage(PublishPaperCanvas):
         right = QFrame()
         right.setObjectName("publishPanel")
         right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(18, 16, 18, 16)
-        right_layout.setSpacing(12)
+        right_layout.setContentsMargins(14, 12, 14, 12)
+        right_layout.setSpacing(10)
         right_layout.addWidget(QLabel("路线标题"))
         right_layout.addWidget(self.title_input)
         right_layout.addWidget(QLabel("路线城市"))
@@ -576,6 +577,15 @@ class PublishRoutePage(PublishPaperCanvas):
         actions.addWidget(submit)
         right_layout.addLayout(actions)
 
+        right_scroll = QScrollArea()
+        right_scroll.setObjectName("publishFormScroll")
+        right_scroll.setWidgetResizable(True)
+        right_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        right_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        right_scroll.setMinimumHeight(0)
+        right_scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        right_scroll.setWidget(right)
+
         header = QLabel("发布路线")
         header.setObjectName("publishPageTitle")
         subtitle = QLabel("一边串联地图上的地点，一边写下街角的碎念。发布后将进入管理员审核。")
@@ -586,12 +596,12 @@ class PublishRoutePage(PublishPaperCanvas):
         columns.setContentsMargins(0, 0, 0, 0)
         columns.setSpacing(16)
         columns.addWidget(left, 1)
-        columns.addWidget(right, 1)
+        columns.addWidget(right_scroll, 1)
 
         content = QWidget()
         content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(28, 24, 28, 28)
-        content_layout.setSpacing(14)
+        content_layout.setContentsMargins(22, 18, 22, 22)
+        content_layout.setSpacing(10)
         content_layout.addWidget(header)
         content_layout.addWidget(subtitle)
         content_layout.addLayout(columns, 1)

@@ -300,7 +300,7 @@ QLineEdit#publishSmallInput {
     border: 1px solid rgba(176, 158, 133, 170);
     border-radius: 18px;
     color: #2f2a24;
-    padding: 10px 14px;
+    padding: 8px 12px;
 }
 
 QLineEdit#publishSearchInput:focus,
@@ -314,9 +314,9 @@ QLineEdit#publishTitleInput {
     border: 1px solid rgba(176, 158, 133, 170);
     border-radius: 22px;
     color: #2C251E;
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 800;
-    padding: 13px 16px;
+    padding: 10px 14px;
 }
 
 QLineEdit#publishTitleInput:focus,
@@ -329,6 +329,15 @@ QFrame#publishMetricCard {
     background: rgba(255, 250, 239, 190);
     border: 1px solid rgba(184, 155, 114, 135);
     border-radius: 8px;
+}
+
+QScrollArea#publishFormScroll {
+    background: transparent;
+    border: none;
+}
+
+QScrollArea#publishFormScroll QWidget {
+    background: transparent;
 }
 
 QLabel#publishMetricLabel {
@@ -356,7 +365,7 @@ QPushButton#publishThemeChip {
     color: #3f372f;
     font-size: 12px;
     font-weight: 800;
-    padding: 7px 10px;
+    padding: 6px 9px;
 }
 
 QPushButton#publishThemeChip:hover {
@@ -415,7 +424,7 @@ QLineEdit#beadNoteInput {
     border-radius: 14px;
     color: #2f2a24;
     font-size: 12px;
-    padding: 7px 10px;
+    padding: 6px 9px;
 }
 
 QPushButton#beadRemoveButton {
@@ -438,7 +447,7 @@ QPushButton#publishPreviewButton {
     border-radius: 22px;
     color: #3D4F41;
     font-weight: 900;
-    padding: 11px 16px;
+    padding: 9px 14px;
 }
 
 QPushButton#publishPreviewButton:hover {
@@ -449,14 +458,14 @@ QPushButton#publishPreviewButton:hover {
 QPushButton#publishStampButton {
     background: #3D4F41;
     border: 3px solid rgba(255, 250, 239, 190);
-    border-radius: 34px;
+    border-radius: 30px;
     color: #fffaf3;
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 900;
-    min-width: 68px;
-    max-width: 68px;
-    min-height: 68px;
-    max-height: 68px;
+    min-width: 60px;
+    max-width: 60px;
+    min-height: 60px;
+    max-height: 60px;
     padding: 0;
 }
 

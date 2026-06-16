@@ -25,9 +25,10 @@ class MainWindow(QMainWindow):
         super().__init__(parent)
         self.current_user = current_user
         self.setWindowTitle("CityPulse Client")
-        self.resize(1180, 760)
+        self.setMinimumSize(960, 620)
         self._build_ui()
         self._bind_shortcuts()
+        self._fit_to_screen()
 
     def _build_ui(self):
         root = QWidget()
@@ -75,6 +76,20 @@ class MainWindow(QMainWindow):
         reload_style_action.setShortcut(QKeySequence("Ctrl+R"))
         reload_style_action.triggered.connect(self.reload_styles)
         self.addAction(reload_style_action)
+
+    def _fit_to_screen(self):
+        screen = QApplication.primaryScreen()
+        if screen is None:
+            self.resize(1180, 760)
+            return
+
+        available = screen.availableGeometry()
+        width = min(1180, max(960, int(available.width() * 0.86)))
+        height = min(760, max(620, int(available.height() * 0.86)))
+        self.resize(width, height)
+        frame = self.frameGeometry()
+        frame.moveCenter(available.center())
+        self.move(frame.topLeft())
 
     def reload_styles(self):
         loaded = load_styles(QApplication.instance())
