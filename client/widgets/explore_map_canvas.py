@@ -210,31 +210,35 @@ class ExploreMapCanvas(QWidget):
             hovered = point["poi_id"] == self._hover_poi_id
 
             if self.heat_mode == "hidden":
-                pin_size = 8 + min(3, max(0, 4 - point.get("route_count", 0)))
+                radius = 4.2 + min(2.6, max(0, 4 - point.get("route_count", 0)) * 0.7)
                 fill = QColor("#944717" if hidden else "#b9773d")
-                glow = QColor(214, 177, 99, 72 if hidden else 44)
+                ring = QColor(214, 177, 99, 84 if hidden else 48)
             else:
-                pin_size = 7 + min(4, score / 30)
+                radius = 4.8 + min(3.2, score / 42)
                 fill = QColor("#b9773d")
-                glow = QColor(164, 91, 42, 56)
+                ring = QColor(164, 91, 42, 54)
 
             if selected or hovered:
-                pin_size += 2
+                radius += 1.8
 
-            self._draw_pin_marker(
-                painter,
-                pos,
-                pin_size,
-                fill,
-                glow,
-                pulse,
-                selected=selected,
-                hovered=hovered,
-            )
+            ring_radius = radius + 2.2 + pulse * 1.4
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(ring, 1.4))
+            painter.drawEllipse(pos, ring_radius, ring_radius)
+
+            fill.setAlpha(154 if self.heat_mode == "hot" else 206)
+            painter.setBrush(fill)
+            painter.setPen(QPen(QColor(255, 250, 234, 176), 0.95))
+            painter.drawEllipse(pos, radius, radius)
+
+            if selected:
+                painter.setPen(QPen(QColor("#5e3a18"), 1.6))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(pos, radius + 3.4, radius + 3.4)
 
             if hovered or selected:
                 label = painter.fontMetrics().elidedText(point["poi_name"], Qt.TextElideMode.ElideRight, 118)
-                text_rect = QRectF(pos.x() + pin_size + 6, pos.y() - 22, 128, 30)
+                text_rect = QRectF(pos.x() + radius + 7, pos.y() - 15, 128, 30)
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(QColor(255, 250, 239, 218))
                 painter.drawRoundedRect(text_rect, 8, 8)
@@ -273,46 +277,6 @@ class ExploreMapCanvas(QWidget):
     def _project_all_points(self):
         return {point["poi_id"]: self._project(point) for point in self.points}
 
-    def _draw_pin_marker(self, painter, pos, pin_size, fill, glow, pulse, selected=False, hovered=False):
-        glow_radius = pin_size * (1.1 + 0.12 * pulse)
-        if selected or hovered:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(glow.red(), glow.green(), glow.blue(), 72 if selected else 42))
-            painter.drawEllipse(QPointF(pos.x(), pos.y() - pin_size * 0.22), glow_radius, glow_radius)
-
-        path = self._pin_path(pos, pin_size)
-        fill_color = QColor(fill)
-        fill_color.setAlpha(228 if selected else (212 if hovered else 188))
-        painter.setPen(QPen(QColor(255, 250, 234, 210), 1.05 if selected else 0.9))
-        painter.setBrush(fill_color)
-        painter.drawPath(path)
-
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#fff8ea"))
-        dot_radius = max(1.2, pin_size * 0.18)
-        painter.drawEllipse(QPointF(pos.x(), pos.y() - pin_size * 0.26), dot_radius, dot_radius)
-
-    def _pin_path(self, pos, pin_size):
-        width = pin_size * 0.72
-        height = pin_size * 1.36
-        tip_y = pos.y() + height * 0.32
-        top_y = pos.y() - height * 0.58
-        left_x = pos.x() - width * 0.54
-        right_x = pos.x() + width * 0.54
-        control_y = pos.y() + height * 0.1
-        path = QPainterPath(QPointF(pos.x(), tip_y))
-        path.cubicTo(
-            QPointF(left_x, control_y),
-            QPointF(left_x, top_y),
-            QPointF(pos.x(), top_y),
-        )
-        path.cubicTo(
-            QPointF(right_x, top_y),
-            QPointF(right_x, control_y),
-            QPointF(pos.x(), tip_y),
-        )
-        return path
-
     def _project(self, point):
         all_points = self.points or [point]
         lats = [float(item.get("latitude") or 0) for item in all_points]
@@ -345,10 +309,9 @@ class ExploreMapCanvas(QWidget):
             if screen is None:
                 continue
             if self.heat_mode == "hidden":
-                radius = 10 + min(3, max(0, 4 - point.get("route_count", 0)))
+                radius = 7.6 + min(2.2, max(0, 4 - point.get("route_count", 0)) * 0.55)
             else:
-                radius = 9 + min(4, float(point.get("score") or 0) / 35)
-            marker_center = QPointF(screen.x(), screen.y() - radius * 0.18)
-            if math.hypot(target.x() - marker_center.x(), target.y() - marker_center.y()) <= radius:
+                radius = 8.2 + min(2.8, float(point.get("score") or 0) / 48)
+            if math.hypot(target.x() - screen.x(), target.y() - screen.y()) <= radius:
                 return point
         return None

@@ -32,8 +32,12 @@
 
     .citypulse-marker {
       position: relative;
-      width: calc(var(--marker-size, 12px) * 0.95);
-      height: calc(var(--marker-size, 12px) * 1.35);
+      width: var(--marker-size, 12px);
+      height: var(--marker-size, 12px);
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 248, 232, 0.94);
+      background: rgba(185, 119, 61, 0.92);
+      box-shadow: 0 4px 10px rgba(80, 52, 28, 0.22);
       cursor: pointer;
       transform: translate(-50%, -50%);
     }
@@ -41,56 +45,22 @@
     .citypulse-marker::before {
       content: "";
       position: absolute;
-      left: 50%;
-      top: 50%;
-      width: calc(var(--marker-size, 12px) * 0.92);
-      height: calc(var(--marker-size, 12px) * 1.32);
-      border: 1px solid rgba(255, 248, 232, 0.96);
-      background: rgba(185, 119, 61, 0.94);
-      box-shadow: 0 3px 10px rgba(80, 52, 28, 0.20);
-      transform: translate(-50%, -62%);
-      clip-path: path("M 50 100 C 20 70, 10 40, 28 18 C 38 5, 62 5, 72 18 C 90 40, 80 70, 50 100 Z");
-    }
-
-    .citypulse-marker::after {
-      content: "";
-      position: absolute;
-      left: 50%;
-      top: 24%;
-      width: calc(var(--marker-size, 12px) * 0.20);
-      height: calc(var(--marker-size, 12px) * 0.20);
+      inset: calc(var(--marker-size, 12px) * -0.30);
       border-radius: 50%;
-      background: rgba(255, 248, 232, 0.96);
-      transform: translate(-50%, -50%);
+      border: 1px solid rgba(148, 71, 23, var(--pulse-alpha, 0.18));
     }
 
     .citypulse-marker.level-high {
-      --marker-fill: rgba(148, 71, 23, 0.96);
-    }
-
-    .citypulse-marker.level-high::before {
-      background: rgba(148, 71, 23, 0.96);
+      background: rgba(148, 71, 23, 0.94);
     }
 
     .citypulse-marker.level-low {
-      --marker-fill: rgba(185, 119, 61, 0.76);
-    }
-
-    .citypulse-marker.level-low::before {
-      background: rgba(185, 119, 61, 0.76);
+      background: rgba(185, 119, 61, 0.72);
     }
 
     .citypulse-marker.is-selected {
-      filter: brightness(0.9);
-    }
-
-    .citypulse-marker.is-selected::before {
       background: #3d4f41;
-      box-shadow: 0 5px 14px rgba(61, 79, 65, 0.24);
-    }
-
-    .citypulse-marker.is-selected::after {
-      background: rgba(255, 250, 239, 1);
+      box-shadow: 0 5px 12px rgba(61, 79, 65, 0.24);
     }
 
     .citypulse-footstep {
