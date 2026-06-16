@@ -16,3 +16,6 @@ class StatsService:
     def refresh_route_stats_cache(self):
         self.stats_repository.refresh_route_stats_cache()
 
+    def refresh_route_stats_cache_for_route(self, route_id):
+        self.stats_repository.refresh_route_stats_cache_for_route(route_id)
+

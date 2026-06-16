@@ -5,16 +5,18 @@ from citywalk_backend.repositories.review_repository import ReviewRepository
 from citywalk_backend.repositories.route_repository import RouteRepository
 from citywalk_backend.repositories.theme_repository import ThemeRepository
 from citywalk_backend.services.poi_service import POIService
+from citywalk_backend.services.stats_service import StatsService
 
 
 class RouteService:
     """Route browsing and detail business service."""
 
-    def __init__(self, route_repository=None, review_repository=None, theme_repository=None, poi_service=None):
+    def __init__(self, route_repository=None, review_repository=None, theme_repository=None, poi_service=None, stats_service=None):
         self.route_repository = route_repository or RouteRepository()
         self.review_repository = review_repository or ReviewRepository()
         self.theme_repository = theme_repository or ThemeRepository()
         self.poi_service = poi_service or POIService(POIRepository())
+        self.stats_service = stats_service or StatsService()
 
     def list_routes(self, city_id=None, theme_id=None, sort_by="hot", limit=None, offset=0):
         if sort_by not in {"hot", "latest", "updated", "rating"}:
@@ -62,7 +64,9 @@ class RouteService:
         if not route:
             raise ValueError("Route not found or not published.")
         if record_view:
-            self.route_repository.add_view_log(route_id, user_id=user_id, ip_address=ip_address)
+            affected = self.route_repository.add_view_log(route_id, user_id=user_id, ip_address=ip_address)
+            if affected:
+                self.stats_service.refresh_route_stats_cache_for_route(route_id)
         return route
 
     def get_route_pois(self, route_id):
@@ -111,7 +115,8 @@ class RouteService:
                 cursor=cursor,
             )
             self._insert_route_pois(route_id, poi_items, cursor)
-            return route_id
+        self.stats_service.refresh_route_stats_cache_for_route(route_id)
+        return route_id
 
     def edit_route(self, user, route_id, route_data, poi_items):
         self._require_route_owner_or_admin(user, route_id)
@@ -143,12 +148,16 @@ class RouteService:
             self._insert_route_pois(route_id, poi_items, cursor)
             if not is_admin:
                 self.route_repository.update_status(route_id, "pending", cursor=cursor)
-            return route_id
+        self.stats_service.refresh_route_stats_cache_for_route(route_id)
+        return route_id
 
     def submit_route_for_audit(self, user, route_id):
         self._require_route_owner_or_admin(user, route_id)
         with transaction() as cursor:
-            return self.route_repository.update_status(route_id, "pending", cursor=cursor)
+            affected = self.route_repository.update_status(route_id, "pending", cursor=cursor)
+        if affected:
+            self.stats_service.refresh_route_stats_cache_for_route(route_id)
+        return affected
 
     def audit_route(self, admin_user, route_id, approved=True):
         self._require_role(admin_user, "admin")
@@ -159,12 +168,16 @@ class RouteService:
             affected_rows = self.route_repository.update_pending_status(route_id, target_status, cursor=cursor)
         if affected_rows == 0:
             raise ValueError("Route is not pending or does not exist.")
+        self.stats_service.refresh_route_stats_cache_for_route(route_id)
         return affected_rows
 
     def archive_route(self, user, route_id):
         self._require_role(user, "admin")
         with transaction() as cursor:
-            return self.route_repository.update_status(route_id, "archived", cursor=cursor)
+            affected = self.route_repository.update_status(route_id, "archived", cursor=cursor)
+        if affected:
+            self.stats_service.refresh_route_stats_cache_for_route(route_id)
+        return affected
 
     def _insert_route_pois(self, route_id, poi_items, cursor):
         for index, item in enumerate(poi_items, start=1):
