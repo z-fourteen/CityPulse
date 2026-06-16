@@ -1,4 +1,4 @@
-from pathlib import Path
+﻿from pathlib import Path
 
 from PyQt6.QtCore import (
     QEasingCurve,
@@ -1250,26 +1250,8 @@ class HomePage(PaperCanvas):
 
     def _route_nodes_for_route(self, route):
         return self.route_nodes.get(route["route_id"]) or [
-            route.get("city_name", "鍩庡競")
+            route.get("city_name", "\u57ce\u5e02")
         ]
-
-    def _add_route_card(self, route, index):
-        tag = self._route_tag(route)
-        nodes = self.route_nodes.get(route["route_id"]) or [
-            route.get("city_name", "城市")
-        ]
-        card = RouteCard(route, tag, nodes)
-        card.clicked.connect(self.route_selected.emit)
-        self.route_cards.append(card)
-        target = self.left_column if index % 2 == 0 else self.right_column
-        target.addWidget(card)
-
-    def _finalize_render_columns(self):
-        self._remove_trailing_spacer(self.left_column)
-        self._remove_trailing_spacer(self.right_column)
-        self.left_column.addStretch()
-        self.right_column.addStretch()
-        self._queue_load_more_if_needed()
 
     def _route_tag(self, route):
         try:
@@ -1284,50 +1266,14 @@ class HomePage(PaperCanvas):
             collect_count = 0
 
         if rating >= 4.7:
-            return "人文高分"
+            return "\u4eba\u6587\u9ad8\u5206"
         if collect_count >= 2:
-            return "收藏升温"
+            return "\u6536\u85cf\u5347\u6e29"
         if distance <= 3:
-            return "轻松慢行"
+            return "\u8f7b\u677e\u6162\u884c"
         if 90 <= duration <= 180:
-            return "适宜午后"
-        return "本周主推"
-
-    def _clear_column(self, layout):
-        while layout.count():
-            item = layout.takeAt(0)
-            widget = item.widget()
-            child_layout = item.layout()
-            if widget:
-                widget.deleteLater()
-            elif child_layout:
-                self._clear_column(child_layout)
-
-    def _remove_trailing_spacer(self, layout):
-        while layout.count():
-            item = layout.itemAt(layout.count() - 1)
-            if item.widget() or item.layout():
-                return
-            layout.takeAt(layout.count() - 1)
-
-    def _queue_load_more_if_needed(self):
-        if (
-            not self.main_scroll
-            or not self._has_more_routes
-            or self._is_loading_more
-            or self._render_timer.isActive()
-        ):
-            return
-        scrollbar = self.main_scroll.verticalScrollBar()
-        if scrollbar.maximum() <= max(0, self.main_scroll.viewport().height() // 3):
-            QTimer.singleShot(0, self._load_more_routes)
-
-    def _on_main_scroll(self, value):
-        if not self.main_scroll or self._is_loading_more or not self._has_more_routes:
-            return
-        scrollbar = self.main_scroll.verticalScrollBar()
-        if scrollbar.maximum() - value <= 320:
-            self._load_more_routes()
+            return "\u9002\u5b9c\u5348\u540e"
+        return "\u672c\u5468\u4e3b\u63a8"
 
     def _queue_load_more_if_needed(self):
         if not self.main_scroll or not self._has_more_routes or self._is_loading_more:
