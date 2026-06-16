@@ -73,6 +73,8 @@ class AMapWebView(QWidget):
         self._pending_route_points = []
         self._pending_selected_points = []
         self._pending_heat_mode = "hot"
+        self._pending_search_keyword = ""
+        self._pending_search_city = ""
         self._is_web_ready = False
         self.is_available = False
         self.last_error = ""
@@ -109,6 +111,11 @@ class AMapWebView(QWidget):
     def set_selected_points(self, points):
         self._pending_selected_points = list(points or [])
         self._run_js("setSelectedPoints", self._pending_selected_points)
+
+    def search_places(self, keyword, city_name=""):
+        self._pending_search_keyword = keyword or ""
+        self._pending_search_city = city_name or ""
+        self._run_js("searchPlaces", {"keyword": self._pending_search_keyword, "city_name": self._pending_search_city})
 
     def set_heat_mode(self, mode):
         self._pending_heat_mode = mode or "hot"
@@ -201,6 +208,7 @@ class AMapWebView(QWidget):
         self.set_points(self._pending_points)
         self.set_selected_points(self._pending_selected_points)
         self.set_route_points(self._pending_route_points)
+        self.search_places(self._pending_search_keyword, self._pending_search_city)
         self.map_ready.emit()
 
     def _on_map_failed(self, message):

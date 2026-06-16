@@ -1093,11 +1093,13 @@ class RouteDetailWidget(RouteDetailPaper):
     favorite_toggled = pyqtSignal()
     review_submitted = pyqtSignal(float, str)
     refresh_requested = pyqtSignal()
+    comments_requested = pyqtSignal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.route_id = None
         self.is_collected = False
+        self._comments_loaded = False
         self._build_ui()
         self._clear_state()
 
@@ -1149,10 +1151,11 @@ class RouteDetailWidget(RouteDetailPaper):
     def show_route(self, data, is_collected=False):
         route = data["route"]
         pois = data["pois"]
-        reviews = data["reviews"]
+        reviews = data.get("reviews") or []
 
         self.route_id = route["route_id"]
         self.is_collected = is_collected
+        self._comments_loaded = bool(reviews)
         self.hero.set_route(route, is_collected=is_collected)
         self.logbook.set_route(route, pois)
         self.comments.set_reviews(reviews)
@@ -1160,6 +1163,11 @@ class RouteDetailWidget(RouteDetailPaper):
         self.tab_bar.set_index(0)
         self.stack.setCurrentIndex(0)
         self.toast.hide()
+
+    def set_reviews(self, reviews):
+        self._comments_loaded = True
+        self.comments.set_reviews(reviews or [])
+        self.comments.set_enabled(True)
 
     def set_collected(self, is_collected):
         self.is_collected = is_collected
@@ -1173,8 +1181,13 @@ class RouteDetailWidget(RouteDetailPaper):
     def _set_tab(self, index):
         self.stack.setCurrentIndex(index)
         self.tab_bar.set_index(index)
+        if index == 1 and self.route_id and not self._comments_loaded:
+            self.comments_requested.emit(self.route_id)
 
     def _clear_state(self):
+        self.route_id = None
+        self.is_collected = False
+        self._comments_loaded = False
         self.hero.clear()
         self.logbook.clear()
         self.comments.set_reviews([])

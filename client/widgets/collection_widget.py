@@ -48,6 +48,7 @@ class CollectionWidget(QWidget):
         self.detail.favorite_toggled.connect(self._toggle_favorite)
         self.detail.review_submitted.connect(self._submit_review)
         self.detail.refresh_requested.connect(self._refresh_current_route)
+        self.detail.comments_requested.connect(self._load_route_reviews)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(self.list_widget)
@@ -83,16 +84,28 @@ class CollectionWidget(QWidget):
 
     def _load_route_detail(self, route_id):
         try:
-            data = self.route_service.get_route_detail(
+            route = self.route_service.get_route_detail_base(
                 route_id,
                 user_id=self.current_user["user_id"],
                 ip_address="127.0.0.1",
                 record_view=True,
             )
+            pois = self.route_service.get_route_pois(route_id)
             is_collected = self.collection_service.is_collected(self.current_user["user_id"], route_id)
-            self.detail.show_route(data, is_collected=is_collected)
+            self.detail.show_route(
+                {"route": route, "pois": pois, "reviews": []},
+                is_collected=is_collected,
+            )
         except Exception as exc:
             QMessageBox.critical(self, "Load detail failed", str(exc))
+
+    def _load_route_reviews(self, route_id):
+        try:
+            reviews = self.review_service.list_route_reviews(route_id, limit=20, offset=0)
+            if self.current_route_id == route_id:
+                self.detail.set_reviews(reviews)
+        except Exception as exc:
+            QMessageBox.critical(self, "Load review failed", str(exc))
 
     def _refresh_current_route(self):
         if self.current_route_id is not None:

@@ -91,6 +91,18 @@ def _format_date(value):
     return value.strftime("%Y.%m.%d") if hasattr(value, "strftime") else str(value).split(" ")[0].replace("-", ".")
 
 
+def _bulk_route_pois(route_service, routes):
+    route_ids = [
+        route.get("route_id") for route in routes if route.get("route_id") is not None
+    ]
+    if not route_ids:
+        return {}
+    try:
+        return route_service.list_route_pois_for_routes(route_ids)
+    except Exception:
+        return {route_id: [] for route_id in route_ids}
+
+
 class ProfilePaperCanvas(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -548,12 +560,13 @@ class CollectionsShelf(QWidget):
             collections = []
 
         self._clear_grid()
+        route_pois = _bulk_route_pois(self.route_service, collections)
         total_minutes = 0
         cities = set()
         poi_count = 0
 
         for index, route in enumerate(collections):
-            pois = self._safe_route_pois(route["route_id"])
+            pois = route_pois.get(route["route_id"], [])
             cities.add(route.get("city_name"))
             poi_count += len(pois)
             try:
@@ -567,12 +580,6 @@ class CollectionsShelf(QWidget):
 
         self.empty_label.setVisible(not collections)
         self.stats_changed.emit(len([city for city in cities if city]), round(total_minutes / 60), poi_count)
-
-    def _safe_route_pois(self, route_id):
-        try:
-            return self.route_service.route_repository.list_route_pois(route_id)
-        except Exception:
-            return []
 
     def _clear_grid(self):
         while self.grid.count():
@@ -909,12 +916,13 @@ class FootprintsPage(QWidget):
             QMessageBox.critical(self, "足迹加载失败", str(exc))
             routes = []
 
+        route_pois = _bulk_route_pois(self.route_service, routes)
         self.routes = []
         cities = set()
         total_minutes = 0
         poi_count = 0
         for route in routes:
-            pois = self._safe_route_pois(route["route_id"])
+            pois = route_pois.get(route["route_id"], [])
             self.routes.append({"route": route, "pois": pois})
             cities.add(route.get("city_name"))
             poi_count += len(pois)
@@ -945,12 +953,6 @@ class FootprintsPage(QWidget):
                 node.route_selected.connect(self.route_selected.emit)
                 self.timeline_layout.addWidget(node)
         self.timeline_layout.addStretch()
-
-    def _safe_route_pois(self, route_id):
-        try:
-            return self.route_service.route_repository.list_route_pois(route_id)
-        except Exception:
-            return []
 
     def _set_mode(self, index):
         self.stack.setCurrentIndex(index)

@@ -16,10 +16,16 @@ class RouteService:
         self.theme_repository = theme_repository or ThemeRepository()
         self.poi_service = poi_service or POIService(POIRepository())
 
-    def list_routes(self, city_id=None, theme_id=None, sort_by="hot"):
+    def list_routes(self, city_id=None, theme_id=None, sort_by="hot", limit=None, offset=0):
         if sort_by not in {"hot", "latest", "updated", "rating"}:
             raise ValueError("sort_by must be one of: hot, latest, updated, rating.")
-        return self.route_repository.list_published(city_id=city_id, theme_id=theme_id, sort_by=sort_by)
+        return self.route_repository.list_published(
+            city_id=city_id,
+            theme_id=theme_id,
+            sort_by=sort_by,
+            limit=limit,
+            offset=offset,
+        )
 
     def list_created_routes(self, user_id, published_only=False):
         return self.route_repository.list_by_creator(user_id, published_only=published_only)
@@ -34,18 +40,37 @@ class RouteService:
             limit_per_route=limit_per_route,
         )
 
-    def get_route_detail(self, route_id, user_id=None, ip_address=None, record_view=True):
-        route = self.route_repository.get_detail(route_id)
+    def list_route_pois_for_routes(self, route_ids):
+        return self.route_repository.list_route_pois_for_routes(route_ids)
+
+    def list_routes_by_poi(self, poi_id, limit=12):
+        return self.route_repository.list_routes_by_poi(poi_id, limit=limit)
+
+    def get_route_detail_base(self, route_id, user_id=None, ip_address=None, record_view=True):
+        route = self.route_repository.get_detail_base(route_id)
         if not route:
             raise ValueError("Route not found or not published.")
-
         if record_view:
             self.route_repository.add_view_log(route_id, user_id=user_id, ip_address=ip_address)
+        return route
 
+    def get_route_pois(self, route_id):
+        return self.route_repository.list_route_pois(route_id)
+
+    def get_route_reviews(self, route_id, limit=None, offset=0):
+        return self.review_repository.list_by_route(route_id, limit=limit, offset=offset)
+
+    def get_route_detail(self, route_id, user_id=None, ip_address=None, record_view=True):
+        route = self.get_route_detail_base(
+            route_id,
+            user_id=user_id,
+            ip_address=ip_address,
+            record_view=record_view,
+        )
         return {
             "route": route,
             "pois": self.route_repository.list_route_pois(route_id),
-            "reviews": self.review_repository.list_by_route(route_id),
+            "reviews": self.review_repository.list_by_route(route_id, limit=20, offset=0),
         }
 
     def create_route(self, user, route_data, poi_items):

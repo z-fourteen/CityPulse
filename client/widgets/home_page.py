@@ -8,6 +8,7 @@ from PyQt6.QtCore import (
     QEasingCurve,
     QPointF,
     QRectF,
+    QTimer,
     Qt,
     QVariantAnimation,
     pyqtSignal,
@@ -38,6 +39,7 @@ from PyQt6.QtWidgets import (
 )
 
 from client.filter_presets import DISTANCE_FILTERS, DURATION_FILTERS
+from client.widgets.menu_utils import polish_menu_popup
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -90,6 +92,7 @@ class FilterChip(QToolButton):
 
         menu = QMenu(self)
         menu.setObjectName("homeFilterMenu")
+        polish_menu_popup(menu)
         clear_action = menu.addAction(f"全部{title}")
         clear_action.triggered.connect(lambda: self._select(None, None))
         menu.addSeparator()
@@ -236,6 +239,7 @@ class CityFilterChip(QToolButton):
 
         self.menu = QMenu(self)
         self.menu.setObjectName("homeFilterMenu")
+        polish_menu_popup(self.menu)
 
         clear_action = self.menu.addAction("全部城市")
         clear_action.triggered.connect(lambda: self._select(None))
@@ -589,6 +593,12 @@ class HomePage(PaperCanvas):
         self.filtered_routes = []
         self.route_nodes = {}
         self.route_cards = []
+        self.page_size = 120
+        self.render_batch_size = 16
+        self._render_cursor = 0
+        self._render_timer = QTimer(self)
+        self._render_timer.setSingleShot(True)
+        self._render_timer.timeout.connect(self._render_next_batch)
         self.filters = {}
         self.search_text = ""
         self.sort_by = "hot"
@@ -738,7 +748,11 @@ class HomePage(PaperCanvas):
 
     def refresh(self):
         try:
-            self.routes = self.route_service.list_routes(sort_by=self.sort_by)
+            self.routes = self.route_service.list_routes(
+                sort_by=self.sort_by,
+                limit=self.page_size,
+                offset=0,
+            )
             route_ids = [route["route_id"] for route in self.routes]
             self.route_nodes = self.route_service.list_route_poi_summaries(route_ids)
         except Exception as exc:
@@ -854,24 +868,47 @@ class HomePage(PaperCanvas):
         return True
 
     def _render_cards(self):
+        self._render_timer.stop()
         self._clear_column(self.left_column)
         self._clear_column(self.right_column)
         self.route_cards.clear()
+        self._render_cursor = 0
+        self.empty_label.setVisible(not self.filtered_routes)
 
-        for index, route in enumerate(self.filtered_routes):
-            tag = self._route_tag(route)
-            nodes = self.route_nodes.get(route["route_id"]) or [
-                route.get("city_name", "城市")
-            ]
-            card = RouteCard(route, tag, nodes)
-            card.clicked.connect(self.route_selected.emit)
-            self.route_cards.append(card)
-            target = self.left_column if index % 2 == 0 else self.right_column
-            target.addWidget(card)
+        if not self.filtered_routes:
+            self._finalize_render_columns()
+            return
 
+        self._render_next_batch()
+
+    def _render_next_batch(self):
+        total = len(self.filtered_routes)
+        end = min(total, self._render_cursor + self.render_batch_size)
+        while self._render_cursor < end:
+            route = self.filtered_routes[self._render_cursor]
+            self._add_route_card(route, self._render_cursor)
+            self._render_cursor += 1
+
+        if self._render_cursor >= total:
+            self._finalize_render_columns()
+            return
+
+        self._render_timer.start(0)
+
+    def _add_route_card(self, route, index):
+        tag = self._route_tag(route)
+        nodes = self.route_nodes.get(route["route_id"]) or [
+            route.get("city_name", "城市")
+        ]
+        card = RouteCard(route, tag, nodes)
+        card.clicked.connect(self.route_selected.emit)
+        self.route_cards.append(card)
+        target = self.left_column if index % 2 == 0 else self.right_column
+        target.addWidget(card)
+
+    def _finalize_render_columns(self):
         self.left_column.addStretch()
         self.right_column.addStretch()
-        self.empty_label.setVisible(not self.filtered_routes)
 
     def _route_tag(self, route):
         try:

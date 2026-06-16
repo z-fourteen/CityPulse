@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
 )
 
 from citywalk_backend.services.collection_service import CollectionService
+from citywalk_backend.services.review_service import ReviewService
 from citywalk_backend.services.route_service import RouteService
 from client.widgets.explore_map_view import ExploreMapView
 from client.widgets.route_detail_widget import RouteDetailWidget
@@ -334,8 +335,9 @@ class ExplorePage(QWidget):
         self.current_user = current_user
         self.route_service = RouteService()
         self.collection_service = CollectionService()
+        self.review_service = ReviewService()
         self.routes = []
-        self.route_details = {}
+        self.route_pois = {}
         self.points = []
         self.filtered_points = []
         self.current_route_id = None
@@ -370,6 +372,7 @@ class ExplorePage(QWidget):
         self.detail.favorite_toggled.connect(self._toggle_favorite)
         self.detail.review_submitted.connect(self._submit_review)
         self.detail.refresh_requested.connect(self._refresh_current_route)
+        self.detail.comments_requested.connect(self._load_route_reviews_into_panel)
 
         detail_shell = QWidget()
         detail_layout = QVBoxLayout(detail_shell)
@@ -390,14 +393,17 @@ class ExplorePage(QWidget):
 
     def refresh(self):
         try:
-            self.routes = self.route_service.list_routes(sort_by="hot")
-            self._load_route_details()
+            self.routes = self.route_service.list_routes(sort_by="hot", limit=200, offset=0)
+            self._load_route_pois()
             self._build_points()
             self._apply_filters()
         except Exception as exc:
             QMessageBox.warning(self, "探索页加载失败", str(exc))
             self.routes = []
+            self.route_pois = {}
             self.points = []
+            self.filtered_points = []
+            self.related_panel.hide()
             self.map.set_points([])
 
     def open_route(self, route_id, return_target="map"):
@@ -425,26 +431,19 @@ class ExplorePage(QWidget):
             self.back_button.setText("返回探索地图")
             self.detail.set_back_tooltip("返回探索地图")
 
-    def _load_route_details(self):
-        self.route_details = {}
-        for route in self.routes:
-            route_id = route["route_id"]
-            try:
-                self.route_details[route_id] = self.route_service.get_route_detail(
-                    route_id,
-                    user_id=self.current_user.get("user_id"),
-                    ip_address="127.0.0.1",
-                    record_view=False,
-                )
-            except Exception:
-                self.route_details[route_id] = {"route": route, "pois": [], "reviews": []}
+    def _load_route_pois(self):
+        route_ids = [route["route_id"] for route in self.routes]
+        if not route_ids:
+            self.route_pois = {}
+            return
+        self.route_pois = self.route_service.list_route_pois_for_routes(route_ids)
 
     def _build_points(self):
         by_poi = {}
         route_lookup = {route["route_id"]: route for route in self.routes}
-        for route_id, detail in self.route_details.items():
-            route = route_lookup.get(route_id, detail.get("route", {}))
-            for poi in detail.get("pois", []):
+        for route_id, pois in self.route_pois.items():
+            route = route_lookup.get(route_id, {})
+            for poi in pois:
                 poi_id = poi["poi_id"]
                 point = by_poi.setdefault(
                     poi_id,
@@ -452,13 +451,11 @@ class ExplorePage(QWidget):
                         **poi,
                         "route_count": 0,
                         "score": 0.0,
-                        "related_routes": [],
+                        "related_routes": None,
                     },
                 )
                 point["route_count"] += 1
                 point["score"] += float(route.get("popularity_score") or 0)
-                if route not in point["related_routes"]:
-                    point["related_routes"].append(route)
 
         max_score = max([point["score"] for point in by_poi.values()] or [1])
         for point in by_poi.values():
@@ -529,6 +526,14 @@ class ExplorePage(QWidget):
         self._apply_filters()
 
     def _select_point(self, point):
+        if point.get("related_routes") is None:
+            try:
+                point["related_routes"] = self.route_service.list_routes_by_poi(
+                    point["poi_id"],
+                    limit=12,
+                )
+            except Exception:
+                point["related_routes"] = []
         self.bottom_sheet.show_point(point)
         self.related_panel.set_routes(point.get("related_routes") or [])
         self.related_panel.show()
@@ -540,16 +545,23 @@ class ExplorePage(QWidget):
 
     def _load_route_detail_into_panel(self, route_id):
         try:
-            data = self.route_service.get_route_detail(
+            route = self.route_service.get_route_detail_base(
                 route_id,
                 user_id=self.current_user["user_id"],
                 ip_address="127.0.0.1",
                 record_view=True,
             )
-            self.is_collected = self.collection_service.is_collected(self.current_user["user_id"], route_id)
-            self.detail.show_route(data, is_collected=self.is_collected)
-            self.map.set_route_points(data.get("pois") or [])
+            pois = self.route_service.get_route_pois(route_id)
+            self.is_collected = self.collection_service.is_collected(
+                self.current_user["user_id"], route_id
+            )
+            self.detail.show_route(
+                {"route": route, "pois": pois, "reviews": []},
+                is_collected=self.is_collected,
+            )
+            self.map.set_route_points(pois or [])
         except Exception as exc:
+            self.map.set_route_points([])
             QMessageBox.critical(self, "路线加载失败", str(exc))
 
     def _refresh_current_route(self):
@@ -557,6 +569,18 @@ class ExplorePage(QWidget):
             return
         self._load_route_detail_into_panel(self.current_route_id)
         self.refresh()
+
+    def _load_route_reviews_into_panel(self, route_id):
+        try:
+            reviews = self.review_service.list_route_reviews(
+                route_id,
+                limit=20,
+                offset=0,
+            )
+            if self.current_route_id == route_id:
+                self.detail.set_reviews(reviews)
+        except Exception as exc:
+            QMessageBox.critical(self, "璇勮鍔犺浇澶辫触", str(exc))
 
     def _toggle_favorite(self):
         if self.current_route_id is None:
@@ -576,9 +600,12 @@ class ExplorePage(QWidget):
         if self.current_route_id is None:
             return
         try:
-            from citywalk_backend.services.review_service import ReviewService
-
-            ReviewService().submit_review(self.current_user["user_id"], self.current_route_id, rating, comment)
+            self.review_service.submit_review(
+                self.current_user["user_id"],
+                self.current_route_id,
+                rating,
+                comment,
+            )
             QMessageBox.information(self, "评价", "已写下你的感受。")
             self._refresh_current_route()
         except Exception as exc:
