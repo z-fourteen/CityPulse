@@ -9,6 +9,7 @@ class POIRepository:
             SELECT
                 p.`poi_id`,
                 p.`poi_name`,
+                p.`city_id`,
                 cat.`category_name`,
                 c.`city_name`,
                 p.`address`,

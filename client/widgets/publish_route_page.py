@@ -1,0 +1,734 @@
+import math
+import shutil
+import time
+from pathlib import Path
+
+from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtWidgets import (
+    QButtonGroup,
+    QDialog,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QSlider,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+from citywalk_backend.services.poi_service import POIService
+from citywalk_backend.services.route_service import RouteService
+from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+COVER_DIR = PROJECT_ROOT / "image" / "routes"
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+
+THEMES = [
+    (1, "红色文化"),
+    (2, "建筑探索"),
+    (3, "美食文化"),
+    (4, "文艺创意"),
+    (5, "自然生态"),
+]
+
+
+def _haversine_km(a, b):
+    lat1 = math.radians(float(a["latitude"]))
+    lon1 = math.radians(float(a["longitude"]))
+    lat2 = math.radians(float(b["latitude"]))
+    lon2 = math.radians(float(b["longitude"]))
+    dlat = lat2 - lat1
+    dlon = lon2 - lon1
+    value = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
+    return 6371.0 * 2 * math.atan2(math.sqrt(value), math.sqrt(1 - value))
+
+
+def _format_duration(minutes):
+    if minutes <= 0:
+        return "0 h"
+    hours = minutes / 60
+    return f"{hours:.1f} h"
+
+
+class PublishPaperCanvas(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.texture = QPixmap(str(PROJECT_ROOT / "client" / "resources" / "auth" / "paper_texture.png"))
+        self.setObjectName("publishPaperCanvas")
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#E7DBC2"))
+        if not self.texture.isNull():
+            painter.setOpacity(0.30)
+            painter.drawTiledPixmap(self.rect(), self.texture)
+            painter.setOpacity(1)
+        painter.setPen(QPen(QColor(255, 255, 255, 28), 1))
+        for y in range(24, self.height(), 36):
+            painter.drawLine(0, y, self.width(), y)
+        super().paintEvent(event)
+
+
+class PublishMapCanvas(QWidget):
+    poi_added = pyqtSignal(dict)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("publishMapCanvas")
+        self.pois = []
+        self.filtered_pois = []
+        self.selected_pois = []
+        self.setMinimumHeight(520)
+        self.setMouseTracking(True)
+
+    def set_pois(self, pois):
+        self.pois = pois
+        self.filtered_pois = pois
+        self.update()
+
+    def filter_pois(self, keyword):
+        keyword = (keyword or "").strip().lower()
+        if not keyword:
+            self.filtered_pois = self.pois
+        else:
+            self.filtered_pois = [
+                poi for poi in self.pois
+                if keyword in " ".join(str(poi.get(key) or "") for key in ("poi_name", "address", "category_name", "city_name")).lower()
+            ]
+        self.update()
+
+    def set_selected_pois(self, pois):
+        self.selected_pois = pois
+        self.update()
+
+    def mousePressEvent(self, event):
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        clicked = self._nearest_poi(event.position())
+        if clicked:
+            self.poi_added.emit(clicked)
+        super().mousePressEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+
+        gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+        gradient.setColorAt(0, QColor("#eee2c8"))
+        gradient.setColorAt(0.55, QColor("#d5c49f"))
+        gradient.setColorAt(1, QColor("#b8c0a2"))
+        painter.setBrush(gradient)
+        painter.setPen(QPen(QColor("#c7ad82"), 1))
+        painter.drawRoundedRect(rect, 12, 12)
+
+        painter.setPen(QPen(QColor(95, 88, 72, 45), 1, Qt.PenStyle.DashLine))
+        for y in range(44, self.height(), 54):
+            painter.drawLine(28, y, self.width() - 28, y + 18)
+        for x in range(54, self.width(), 86):
+            painter.drawLine(x, 28, x - 22, self.height() - 28)
+
+        points = self._points_for(self.filtered_pois)
+        selected_ids = {poi["poi_id"] for poi in self.selected_pois}
+        selected_points = [point for poi, point in points if poi["poi_id"] in selected_ids]
+        if len(selected_points) >= 2:
+            painter.setPen(QPen(QColor("#3D4F41"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            for start, end in zip(selected_points, selected_points[1:]):
+                painter.drawLine(start, end)
+
+        for poi, point in points:
+            active = poi["poi_id"] in selected_ids
+            self._draw_pin(painter, point, poi, active)
+
+        self._draw_legend(painter, rect)
+
+    def _draw_pin(self, painter, point, poi, active):
+        color = QColor("#3D4F41") if active else QColor("#8A5F35")
+        painter.setBrush(color)
+        painter.setPen(QPen(QColor("#fff8e8"), 1.4))
+        painter.drawEllipse(point, 7 if active else 5.5, 7 if active else 5.5)
+        painter.setPen(QColor("#2f2a24"))
+        font = QFont(self.font())
+        font.setPointSize(8)
+        font.setBold(active)
+        painter.setFont(font)
+        text = painter.fontMetrics().elidedText(poi.get("poi_name", "POI"), Qt.TextElideMode.ElideRight, 76)
+        painter.drawText(QRectF(point.x() + 8, point.y() - 11, 84, 22), Qt.AlignmentFlag.AlignVCenter, text)
+
+    def _draw_legend(self, painter, rect):
+        card = QRectF(rect.left() + 18, rect.top() + 18, 270, 58)
+        painter.setBrush(QColor(255, 250, 239, 205))
+        painter.setPen(QPen(QColor(155, 122, 80, 120), 1))
+        painter.drawRoundedRect(card, 10, 10)
+        painter.setPen(QColor("#2f2a24"))
+        font = QFont(self.font())
+        font.setPointSize(12)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.drawText(card.adjusted(14, 8, -14, -30), Qt.AlignmentFlag.AlignLeft, "轻量化地图轨迹编辑器")
+        painter.setPen(QColor("#665D52"))
+        font.setPointSize(9)
+        font.setBold(False)
+        painter.setFont(font)
+        painter.drawText(card.adjusted(14, 31, -14, -8), Qt.AlignmentFlag.AlignLeft, "点击地图上的地点，把它串成一条路线")
+
+    def _nearest_poi(self, position):
+        nearest = None
+        nearest_distance = 9999
+        for poi, point in self._points_for(self.filtered_pois):
+            distance = math.hypot(position.x() - point.x(), position.y() - point.y())
+            if distance < nearest_distance:
+                nearest = poi
+                nearest_distance = distance
+        return nearest if nearest_distance <= 26 else None
+
+    def _points_for(self, pois):
+        if not pois:
+            return []
+        rect = QRectF(self.rect()).adjusted(56, 94, -120, -54)
+        lats = [float(poi["latitude"]) for poi in pois]
+        lngs = [float(poi["longitude"]) for poi in pois]
+        min_lat, max_lat = min(lats), max(lats)
+        min_lng, max_lng = min(lngs), max(lngs)
+        lat_span = max(max_lat - min_lat, 0.0001)
+        lng_span = max(max_lng - min_lng, 0.0001)
+        points = []
+        for poi in pois:
+            lat = float(poi["latitude"])
+            lng = float(poi["longitude"])
+            x = rect.left() + (lng - min_lng) / lng_span * rect.width()
+            y = rect.bottom() - (lat - min_lat) / lat_span * rect.height()
+            points.append((poi, QPointF(x, y)))
+        return points
+
+
+class ThemeChip(QPushButton):
+    def __init__(self, theme_id, label, parent=None):
+        super().__init__(label, parent)
+        self.theme_id = theme_id
+        self.setCheckable(True)
+        self.setObjectName("publishThemeChip")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+
+class CoverDropZone(QFrame):
+    cover_changed = pyqtSignal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("publishCoverDrop")
+        self.cover_path = None
+        self.pixmap = QPixmap()
+        self.setAcceptDrops(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMinimumHeight(150)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.choose_file()
+        super().mousePressEvent(event)
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        urls = event.mimeData().urls()
+        if urls:
+            self.set_file(Path(urls[0].toLocalFile()))
+
+    def choose_file(self):
+        file_path, _ = QFileDialog.getOpenFileName(
+            self,
+            "选择路线封面",
+            "",
+            "Images (*.png *.jpg *.jpeg *.bmp *.webp)",
+        )
+        if file_path:
+            self.set_file(Path(file_path))
+
+    def set_file(self, source):
+        if source.suffix.lower() not in ALLOWED_IMAGE_EXTENSIONS:
+            QMessageBox.warning(self, "封面格式不支持", "请选择 PNG、JPG、BMP 或 WebP 图片。")
+            return
+        pixmap = QPixmap(str(source))
+        if pixmap.isNull():
+            QMessageBox.warning(self, "封面读取失败", "这张图片无法作为路线封面使用。")
+            return
+        COVER_DIR.mkdir(parents=True, exist_ok=True)
+        target = COVER_DIR / f"route_{int(time.time())}{source.suffix.lower()}"
+        shutil.copy2(source, target)
+        self.cover_path = "/" + str(target.relative_to(PROJECT_ROOT)).replace("\\", "/")
+        self.pixmap = pixmap
+        self.cover_changed.emit(self.cover_path)
+        self.update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        if not self.pixmap.isNull():
+            path = QPainterPath()
+            path.addRoundedRect(rect, 14, 14)
+            painter.setClipPath(path)
+            scaled = self.pixmap.scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
+            painter.drawPixmap((self.width() - scaled.width()) // 2, (self.height() - scaled.height()) // 2, scaled)
+            painter.setClipping(False)
+            return
+        painter.setPen(QPen(QColor("#9B876C"), 1.6, Qt.PenStyle.DashLine))
+        painter.setBrush(QColor(255, 253, 248, 132))
+        painter.drawRoundedRect(rect, 14, 14)
+        painter.setPen(QColor("#6B6055"))
+        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "点击或拖拽上传路线封面")
+
+
+class BeadNodeCard(QFrame):
+    removed = pyqtSignal(int)
+    note_changed = pyqtSignal(int, str)
+
+    def __init__(self, index, poi, parent=None):
+        super().__init__(parent)
+        self.poi = poi
+        self.index = index
+        self.setObjectName("beadNodeCard")
+
+        number = QLabel(str(index + 1))
+        number.setObjectName("beadNumber")
+        number.setFixedSize(28, 28)
+        number.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        title = QLabel(poi.get("poi_name", "未命名地点"))
+        title.setObjectName("beadTitle")
+        title.setWordWrap(True)
+
+        meta = QLabel(f"{poi.get('category_name', '地点')} · {poi.get('address', '')}")
+        meta.setObjectName("beadMeta")
+        meta.setWordWrap(True)
+
+        remove = QPushButton("移除")
+        remove.setObjectName("beadRemoveButton")
+        remove.clicked.connect(lambda: self.removed.emit(self.poi["poi_id"]))
+
+        top = QHBoxLayout()
+        top.setContentsMargins(0, 0, 0, 0)
+        top.setSpacing(8)
+        top.addWidget(number)
+        top.addWidget(title, 1)
+        top.addWidget(remove)
+
+        self.note = QLineEdit()
+        self.note.setObjectName("beadNoteInput")
+        self.note.setPlaceholderText("写下这个街角的小故事或漫游贴士...")
+        self.note.textChanged.connect(lambda text: self.note_changed.emit(self.poi["poi_id"], text))
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(7)
+        layout.addLayout(top)
+        layout.addWidget(meta)
+        layout.addWidget(self.note)
+
+
+class BeadTimeline(QWidget):
+    poi_removed = pyqtSignal(int)
+    note_changed = pyqtSignal(int, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.pois = []
+        self.notes = {}
+        self.setObjectName("beadTimeline")
+        self.layout = QVBoxLayout(self)
+        self.layout.setContentsMargins(18, 8, 0, 8)
+        self.layout.setSpacing(10)
+
+    def set_pois(self, pois, notes):
+        self.pois = pois
+        self.notes = notes
+        while self.layout.count():
+            item = self.layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+        if not pois:
+            empty = QLabel("在左侧地图上点击地点，它们会像街头串珠一样出现在这里。")
+            empty.setObjectName("publishEmptyText")
+            empty.setWordWrap(True)
+            self.layout.addWidget(empty)
+        else:
+            for index, poi in enumerate(pois):
+                card = BeadNodeCard(index, poi)
+                card.note.setText(notes.get(poi["poi_id"], ""))
+                card.removed.connect(self.poi_removed.emit)
+                card.note_changed.connect(self.note_changed.emit)
+                self.layout.addWidget(card)
+        self.layout.addStretch()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.pois:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor("#3D4F41"), 2, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap))
+        painter.drawLine(12, 22, 12, max(22, self.height() - 28))
+
+
+class PreviewFlow(QWidget):
+    def __init__(self, nodes, parent=None):
+        super().__init__(parent)
+        self.nodes = nodes[:4]
+        self.setMinimumHeight(56)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(10, 6, -10, -6)
+        y = rect.top() + 16
+        count = max(1, len(self.nodes))
+        points = [QPointF(rect.center().x(), y)] if count == 1 else [QPointF(rect.left() + i * rect.width() / (count - 1), y) for i in range(count)]
+        painter.setPen(QPen(QColor("#3D4F41"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        for start, end in zip(points, points[1:]):
+            painter.drawLine(start, end)
+        painter.setFont(QFont(self.font().family(), 9))
+        for index, point in enumerate(points):
+            painter.setBrush(QColor("#FFF9EC"))
+            painter.setPen(QPen(QColor("#3D4F41"), 2))
+            painter.drawEllipse(point, 5.5, 5.5)
+            text = painter.fontMetrics().elidedText(self.nodes[index], Qt.TextElideMode.ElideRight, 82)
+            painter.setPen(QColor("#665D52"))
+            painter.drawText(QRectF(point.x() - 48, y + 10, 96, 24), Qt.AlignmentFlag.AlignHCenter, text)
+
+
+class RoutePreviewDialog(QDialog):
+    def __init__(self, data, parent=None):
+        super().__init__(parent)
+        self.setObjectName("routePreviewDialog")
+        self.setWindowTitle("预览我的手账")
+        self.resize(430, 560)
+
+        cover = QLabel()
+        cover.setObjectName("previewCover")
+        cover.setFixedHeight(230)
+        cover.setScaledContents(True)
+        pixmap = QPixmap(data.get("cover_file") or "")
+        if pixmap.isNull():
+            pixmap = QPixmap(430, 230)
+            pixmap.fill(QColor("#AAB08E"))
+        cover.setPixmap(pixmap)
+
+        title = QLabel(data.get("title") or "未命名路线")
+        title.setObjectName("previewTitle")
+        title.setWordWrap(True)
+        meta = QLabel(f"📏 {data['distance']:.1f} km  |  ⏱ {_format_duration(data['duration'])}")
+        meta.setObjectName("previewMeta")
+        flow = PreviewFlow(data.get("nodes") or ["起点", "终点"])
+
+        close = QPushButton("收起预览")
+        close.setObjectName("primaryButton")
+        close.clicked.connect(self.accept)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(12)
+        layout.addWidget(cover)
+        layout.addWidget(title)
+        layout.addWidget(meta)
+        layout.addWidget(flow)
+        layout.addStretch()
+        layout.addWidget(close, alignment=Qt.AlignmentFlag.AlignCenter)
+
+
+class PublishRoutePage(PublishPaperCanvas):
+    route_submitted = pyqtSignal(int)
+
+    def __init__(self, current_user, parent=None):
+        super().__init__(parent)
+        self.current_user = current_user
+        self.poi_service = POIService()
+        self.route_service = RouteService()
+        self.pois = []
+        self.selected_pois = []
+        self.notes = {}
+        self.cover_path = None
+        self.cover_file = None
+        self.selected_theme_id = THEMES[1][0]
+        self._build_ui()
+        self.refresh()
+
+    def _build_ui(self):
+        self.map_canvas = PublishMapCanvas()
+        self.map_canvas.poi_added.connect(self._add_poi)
+
+        map_search = QLineEdit()
+        map_search.setObjectName("publishSearchInput")
+        map_search.setPlaceholderText("搜索或点击地图上的 POI...")
+        map_search.textChanged.connect(self.map_canvas.filter_pois)
+
+        left = QFrame()
+        left.setObjectName("publishPanel")
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(16, 16, 16, 16)
+        left_layout.setSpacing(12)
+        left_layout.addWidget(map_search)
+        left_layout.addWidget(self.map_canvas, 1)
+
+        self.title_input = QLineEdit()
+        self.title_input.setObjectName("publishTitleInput")
+        self.title_input.setPlaceholderText("给这条 City Walk 起一个名字")
+
+        self.distance_label = QLabel("0.0 km")
+        self.distance_label.setObjectName("publishMetricValue")
+        self.duration_label = QLabel("0 h")
+        self.duration_label.setObjectName("publishMetricValue")
+
+        metrics = QGridLayout()
+        metrics.setHorizontalSpacing(12)
+        metrics.addWidget(self._metric_card("距离", self.distance_label), 0, 0)
+        metrics.addWidget(self._metric_card("用时", self.duration_label), 0, 1)
+
+        self.stay_slider = QSlider(Qt.Orientation.Horizontal)
+        self.stay_slider.setRange(0, 240)
+        self.stay_slider.setSingleStep(15)
+        self.stay_slider.setPageStep(30)
+        self.stay_slider.valueChanged.connect(self._update_metrics)
+        self.stay_label = QLabel("驻留时间 +0 min")
+        self.stay_label.setObjectName("publishHintText")
+
+        theme_row = QHBoxLayout()
+        theme_row.setContentsMargins(0, 0, 0, 0)
+        self.theme_group = QButtonGroup(self)
+        self.theme_group.setExclusive(True)
+        for theme_id, label in THEMES:
+            chip = ThemeChip(theme_id, label)
+            chip.clicked.connect(lambda checked=False, tid=theme_id: self._set_theme(tid))
+            self.theme_group.addButton(chip)
+            theme_row.addWidget(chip)
+            if theme_id == self.selected_theme_id:
+                chip.setChecked(True)
+        theme_row.addStretch()
+
+        self.custom_theme = QLineEdit()
+        self.custom_theme.setObjectName("publishSmallInput")
+        self.custom_theme.setPlaceholderText("自定义主题备注")
+
+        self.cover = CoverDropZone()
+        self.cover.cover_changed.connect(self._set_cover)
+
+        self.timeline = BeadTimeline()
+        self.timeline.poi_removed.connect(self._remove_poi)
+        self.timeline.note_changed.connect(self._set_note)
+        timeline_scroll = QScrollArea()
+        timeline_scroll.setObjectName("publishTimelineScroll")
+        timeline_scroll.setWidgetResizable(True)
+        timeline_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        timeline_scroll.setWidget(self.timeline)
+        timeline_scroll.setMinimumHeight(230)
+
+        preview = QPushButton("预览我的手账")
+        preview.setObjectName("publishPreviewButton")
+        preview.clicked.connect(self._show_preview)
+
+        submit = QPushButton("发布")
+        submit.setObjectName("publishStampButton")
+        submit.clicked.connect(self._submit)
+
+        right = QFrame()
+        right.setObjectName("publishPanel")
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(18, 16, 18, 16)
+        right_layout.setSpacing(12)
+        right_layout.addWidget(QLabel("路线标题"))
+        right_layout.addWidget(self.title_input)
+        right_layout.addLayout(metrics)
+        right_layout.addWidget(self.stay_label)
+        right_layout.addWidget(self.stay_slider)
+        right_layout.addWidget(QLabel("主题标签"))
+        right_layout.addLayout(theme_row)
+        right_layout.addWidget(self.custom_theme)
+        right_layout.addWidget(QLabel("路线封面"))
+        right_layout.addWidget(self.cover)
+        right_layout.addWidget(QLabel("街头串珠节点链"))
+        right_layout.addWidget(timeline_scroll, 1)
+        actions = QHBoxLayout()
+        actions.addWidget(preview)
+        actions.addStretch()
+        actions.addWidget(submit)
+        right_layout.addLayout(actions)
+
+        header = QLabel("发布路线")
+        header.setObjectName("publishPageTitle")
+        subtitle = QLabel("一边串联地图上的地点，一边写下街角的碎念。发布后将进入管理员审核。")
+        subtitle.setObjectName("publishHintText")
+        subtitle.setWordWrap(True)
+
+        columns = QHBoxLayout()
+        columns.setContentsMargins(0, 0, 0, 0)
+        columns.setSpacing(16)
+        columns.addWidget(left, 1)
+        columns.addWidget(right, 1)
+
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(28, 24, 28, 28)
+        content_layout.setSpacing(14)
+        content_layout.addWidget(header)
+        content_layout.addWidget(subtitle)
+        content_layout.addLayout(columns, 1)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(content)
+
+    def refresh(self):
+        try:
+            self.pois = self.poi_service.search_pois()
+        except Exception as exc:
+            QMessageBox.warning(self, "POI 加载失败", str(exc))
+            self.pois = []
+        self.map_canvas.set_pois(self.pois)
+
+    def _metric_card(self, title, value_label):
+        card = QFrame()
+        card.setObjectName("publishMetricCard")
+        label = QLabel(title)
+        label.setObjectName("publishMetricLabel")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(12, 9, 12, 9)
+        layout.setSpacing(3)
+        layout.addWidget(label)
+        layout.addWidget(value_label)
+        return card
+
+    def _set_theme(self, theme_id):
+        self.selected_theme_id = theme_id
+
+    def _set_cover(self, cover_path):
+        self.cover_path = cover_path
+        self.cover_file = str(PROJECT_ROOT / cover_path.lstrip("/"))
+
+    def _add_poi(self, poi):
+        if any(item["poi_id"] == poi["poi_id"] for item in self.selected_pois):
+            return
+        self.selected_pois.append(poi)
+        self._sync_nodes()
+
+    def _remove_poi(self, poi_id):
+        self.selected_pois = [poi for poi in self.selected_pois if poi["poi_id"] != poi_id]
+        self.notes.pop(poi_id, None)
+        self._sync_nodes()
+
+    def _set_note(self, poi_id, text):
+        self.notes[poi_id] = text
+
+    def _sync_nodes(self):
+        self.map_canvas.set_selected_pois(self.selected_pois)
+        self.timeline.set_pois(self.selected_pois, self.notes)
+        self._update_metrics()
+
+    def _route_distance(self):
+        if len(self.selected_pois) < 2:
+            return 0.0
+        return sum(_haversine_km(a, b) for a, b in zip(self.selected_pois, self.selected_pois[1:]))
+
+    def _base_duration(self):
+        return int(round(self._route_distance() / 4.2 * 60))
+
+    def _total_duration(self):
+        return self._base_duration() + self.stay_slider.value()
+
+    def _update_metrics(self):
+        distance = self._route_distance()
+        self.distance_label.setText(f"{distance:.1f} km")
+        self.duration_label.setText(_format_duration(self._total_duration()))
+        self.stay_label.setText(f"驻留时间 +{self.stay_slider.value()} min")
+
+    def _preview_data(self):
+        return {
+            "title": self.title_input.text().strip(),
+            "distance": self._route_distance(),
+            "duration": self._total_duration(),
+            "nodes": [poi.get("poi_name", "地点") for poi in self.selected_pois],
+            "cover_file": self.cover_file,
+        }
+
+    def _show_preview(self):
+        RoutePreviewDialog(self._preview_data(), self).exec()
+
+    def _submit(self):
+        title = self.title_input.text().strip()
+        if not title:
+            QMessageBox.warning(self, "缺少路线标题", "请先给这条路线起一个名字。")
+            return
+        if len(self.selected_pois) < 2:
+            QMessageBox.warning(self, "路线节点不足", "至少选择 2 个地点，才能串成一条路线。")
+            return
+
+        city_id = self._infer_city_id()
+        route_data = {
+            "route_name": title,
+            "theme_id": self.selected_theme_id,
+            "city_id": city_id,
+            "description": self.custom_theme.text().strip() or "由 CityPulse 用户发布的城市漫游路线。",
+            "cover_image_url": self.cover_path,
+            "total_distance": round(self._route_distance(), 2),
+            "estimated_duration": self._total_duration(),
+            "detail_description": self._detail_description(),
+            "cultural_background": "这条路线由用户在地图上串联 POI 生成，发布后等待管理员审核。",
+            "tips": "建议根据天气、体力和店铺营业时间灵活调整停留节奏。",
+        }
+        poi_items = []
+        for index, poi in enumerate(self.selected_pois):
+            segment = 0 if index == 0 else _haversine_km(self.selected_pois[index - 1], poi)
+            poi_items.append({
+                "poi_id": poi["poi_id"],
+                "segment_distance": round(segment, 2),
+                "estimated_time": int(round(segment / 4.2 * 60)),
+                "note": self.notes.get(poi["poi_id"], ""),
+            })
+        try:
+            route_id = self.route_service.create_route(self.current_user, route_data, poi_items)
+        except Exception as exc:
+            QMessageBox.critical(self, "发布失败", str(exc))
+            return
+        QMessageBox.information(self, "已提交审核", "路线已提交审核，管理员通过后会出现在首页。")
+        self.route_submitted.emit(route_id)
+        self._reset_form()
+
+    def _infer_city_id(self):
+        if self.selected_pois and self.selected_pois[0].get("city_id"):
+            return self.selected_pois[0]["city_id"]
+        city_name = self.selected_pois[0].get("city_name") if self.selected_pois else ""
+        city_ids = {"北京": 1, "上海": 2, "杭州": 3}
+        return city_ids.get(city_name, 1)
+
+    def _detail_description(self):
+        lines = []
+        for poi in self.selected_pois:
+            note = self.notes.get(poi["poi_id"], "").strip()
+            if note:
+                lines.append(f"{poi.get('poi_name')}: {note}")
+        return "\n".join(lines)
+
+    def _reset_form(self):
+        self.title_input.clear()
+        self.custom_theme.clear()
+        self.stay_slider.setValue(0)
+        self.selected_pois = []
+        self.notes = {}
+        self.cover_path = None
+        self.cover_file = None
+        self.cover.pixmap = QPixmap()
+        self.cover.cover_path = None
+        self.cover.update()
+        self._sync_nodes()

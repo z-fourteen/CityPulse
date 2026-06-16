@@ -268,6 +268,226 @@ QWidget#profilePaperCanvas {
     background: #E7DBC2;
 }
 
+QWidget#publishPaperCanvas {
+    background: #E7DBC2;
+}
+
+QFrame#publishPanel {
+    background: rgba(255, 253, 248, 190);
+    border: 1px solid rgba(214, 197, 170, 175);
+    border-radius: 8px;
+}
+
+QWidget#publishMapCanvas {
+    background: transparent;
+}
+
+QLabel#publishPageTitle {
+    color: #252b22;
+    font-size: 28px;
+    font-weight: 800;
+}
+
+QLabel#publishHintText,
+QLabel#publishEmptyText {
+    color: #6B6055;
+    font-size: 13px;
+}
+
+QLineEdit#publishSearchInput,
+QLineEdit#publishSmallInput {
+    background: rgba(255, 255, 255, 210);
+    border: 1px solid rgba(176, 158, 133, 170);
+    border-radius: 18px;
+    color: #2f2a24;
+    padding: 10px 14px;
+}
+
+QLineEdit#publishSearchInput:focus,
+QLineEdit#publishSmallInput:focus {
+    border: 2px solid #3D4F41;
+    background: rgba(255, 255, 255, 235);
+}
+
+QLineEdit#publishTitleInput {
+    background: rgba(255, 255, 255, 225);
+    border: 1px solid rgba(176, 158, 133, 170);
+    border-radius: 22px;
+    color: #2C251E;
+    font-size: 18px;
+    font-weight: 800;
+    padding: 13px 16px;
+}
+
+QLineEdit#publishTitleInput:focus,
+QLineEdit#beadNoteInput:focus {
+    border: 2px solid #3D4F41;
+    background: #fffefa;
+}
+
+QFrame#publishMetricCard {
+    background: rgba(255, 250, 239, 190);
+    border: 1px solid rgba(184, 155, 114, 135);
+    border-radius: 8px;
+}
+
+QLabel#publishMetricLabel {
+    color: #8A5F35;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+QLabel#publishMetricValue {
+    color: #2C251E;
+    font-size: 20px;
+    font-weight: 900;
+}
+
+QToolTip {
+    background: #fffaf1;
+    color: #2f2a24;
+    border: 1px solid #d8c6ad;
+}
+
+QPushButton#publishThemeChip {
+    background: rgba(255, 255, 255, 165);
+    border: 1px solid rgba(154, 117, 71, 115);
+    border-radius: 15px;
+    color: #3f372f;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 7px 10px;
+}
+
+QPushButton#publishThemeChip:hover {
+    background: rgba(255, 255, 255, 220);
+    border-color: #3D4F41;
+}
+
+QPushButton#publishThemeChip:checked {
+    background: #3D4F41;
+    border-color: #2F3E34;
+    color: #fffaf3;
+}
+
+QFrame#publishCoverDrop {
+    background: rgba(255, 253, 248, 118);
+    border: none;
+    border-radius: 14px;
+}
+
+QScrollArea#publishTimelineScroll {
+    background: transparent;
+    border: none;
+}
+
+QScrollArea#publishTimelineScroll QWidget {
+    background: transparent;
+}
+
+QFrame#beadNodeCard {
+    background: rgba(255, 247, 232, 210);
+    border: 1px solid rgba(206, 186, 154, 170);
+    border-radius: 8px;
+}
+
+QLabel#beadNumber {
+    background: #3D4F41;
+    border-radius: 14px;
+    color: #fffaf3;
+    font-weight: 900;
+}
+
+QLabel#beadTitle {
+    color: #2C251E;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+QLabel#beadMeta {
+    color: #6B6055;
+    font-size: 12px;
+}
+
+QLineEdit#beadNoteInput {
+    background: rgba(255, 255, 255, 182);
+    border: 1px solid rgba(176, 158, 133, 135);
+    border-radius: 14px;
+    color: #2f2a24;
+    font-size: 12px;
+    padding: 7px 10px;
+}
+
+QPushButton#beadRemoveButton {
+    background: transparent;
+    border: none;
+    color: #8A5F35;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 3px 5px;
+}
+
+QPushButton#beadRemoveButton:hover {
+    color: #6F351C;
+    background: rgba(255, 255, 255, 90);
+}
+
+QPushButton#publishPreviewButton {
+    background: rgba(255, 255, 255, 172);
+    border: 1px solid rgba(154, 117, 71, 125);
+    border-radius: 22px;
+    color: #3D4F41;
+    font-weight: 900;
+    padding: 11px 16px;
+}
+
+QPushButton#publishPreviewButton:hover {
+    background: rgba(255, 255, 255, 228);
+    border-color: #3D4F41;
+}
+
+QPushButton#publishStampButton {
+    background: #3D4F41;
+    border: 3px solid rgba(255, 250, 239, 190);
+    border-radius: 34px;
+    color: #fffaf3;
+    font-size: 16px;
+    font-weight: 900;
+    min-width: 68px;
+    max-width: 68px;
+    min-height: 68px;
+    max-height: 68px;
+    padding: 0;
+}
+
+QPushButton#publishStampButton:hover {
+    background: #34463A;
+    border-color: #D6B16B;
+    padding-top: 2px;
+}
+
+QDialog#routePreviewDialog {
+    background: rgba(255, 255, 255, 242);
+    border: 1px solid rgba(214, 197, 170, 185);
+    border-radius: 8px;
+}
+
+QLabel#previewCover {
+    background: #AAB08E;
+    border-radius: 8px;
+}
+
+QLabel#previewTitle {
+    color: #2C251E;
+    font-size: 18px;
+    font-weight: 900;
+}
+
+QLabel#previewMeta {
+    color: #6B6055;
+    font-size: 13px;
+}
+
 QScrollArea#homeMainScroll,
 QScrollArea#homeChipScroll,
 QScrollArea#profileMainScroll {

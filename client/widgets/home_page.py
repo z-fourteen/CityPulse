@@ -610,6 +610,7 @@ class RouteCard(QFrame):
 
 class HomePage(PaperCanvas):
     explore_requested = pyqtSignal()
+    publish_requested = pyqtSignal()
     route_selected = pyqtSignal(int)
     collections_requested = pyqtSignal()
 
@@ -667,9 +668,9 @@ class HomePage(PaperCanvas):
         sort_layout.addWidget(self.hot_sort_button)
         sort_layout.addWidget(self.time_sort_button)
 
-        view_all = QPushButton("进入探索")
+        view_all = QPushButton("发布路线")
         view_all.setObjectName("linkButton")
-        view_all.clicked.connect(self.explore_requested.emit)
+        view_all.clicked.connect(self.publish_requested.emit)
         title_row.addWidget(title)
         title_row.addStretch()
         title_row.addWidget(sort_group)

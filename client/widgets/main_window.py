@@ -14,9 +14,10 @@ from PyQt6.QtWidgets import (
 
 from client.style_loader import load_styles
 from client.widgets.audit_page import AuditPage
+from client.widgets.explore_page import ExplorePage
 from client.widgets.home_page import HomePage
 from client.widgets.profile_page import ProfilePage
-from client.widgets.explore_page import ExplorePage
+from client.widgets.publish_route_page import PublishRoutePage
 
 
 class MainWindow(QMainWindow):
@@ -34,27 +35,36 @@ class MainWindow(QMainWindow):
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
 
-        sidebar = self._build_sidebar()
         self.stack = QStackedWidget()
 
         self.home_page = HomePage(self.current_user)
         self.route_list_widget = ExplorePage(self.current_user)
+        self.publish_route_page = PublishRoutePage(self.current_user)
         self.profile_page = ProfilePage(self.current_user)
 
+        self.home_index = self.stack.count()
         self.stack.addWidget(self.home_page)
+        self.explore_index = self.stack.count()
         self.stack.addWidget(self.route_list_widget)
+        self.publish_index = self.stack.count()
+        self.stack.addWidget(self.publish_route_page)
+        self.profile_index = self.stack.count()
         self.stack.addWidget(self.profile_page)
 
+        self.audit_index = None
         self.audit_page = None
         if self.current_user["role"] == "admin":
             self.audit_page = AuditPage(self.current_user)
+            self.audit_index = self.stack.count()
             self.stack.addWidget(self.audit_page)
 
-        self.home_page.explore_requested.connect(lambda: self.switch_page(1))
+        self.home_page.explore_requested.connect(lambda: self.switch_page(self.explore_index))
+        self.home_page.publish_requested.connect(lambda: self.switch_page(self.publish_index))
         self.home_page.route_selected.connect(self.open_route)
         self.profile_page.route_selected.connect(self.open_route)
+        self.publish_route_page.route_submitted.connect(self._route_submitted)
 
-        root_layout.addWidget(sidebar)
+        root_layout.addWidget(self._build_sidebar())
         root_layout.addWidget(self.stack, 1)
 
         self.setCentralWidget(root)
@@ -76,16 +86,22 @@ class MainWindow(QMainWindow):
     def switch_page(self, index):
         self.stack.setCurrentIndex(index)
         page_names = {
-            0: "首页",
-            1: "探索",
-            2: "我的",
-            3: "审核",
+            self.home_index: "首页",
+            self.explore_index: "探索",
+            self.publish_index: "发布路线",
+            self.profile_index: "我的",
         }
+        if self.audit_index is not None:
+            page_names[self.audit_index] = "审核"
         self.statusBar().showMessage(page_names.get(index, "CityPulse"), 1200)
 
     def open_route(self, route_id):
-        self.switch_page(1)
+        self.switch_page(self.explore_index)
         self.route_list_widget.open_route(route_id)
+
+    def _route_submitted(self, route_id):
+        self.profile_page.footprints.refresh()
+        self.statusBar().showMessage(f"路线 #{route_id} 已提交审核", 2400)
 
     def _build_sidebar(self):
         sidebar = QFrame()
@@ -101,15 +117,19 @@ class MainWindow(QMainWindow):
 
         home_button = QPushButton("首页")
         home_button.setObjectName("navButton")
-        home_button.clicked.connect(lambda: self.switch_page(0))
+        home_button.clicked.connect(lambda: self.switch_page(self.home_index))
 
         explore_button = QPushButton("探索")
         explore_button.setObjectName("navButton")
-        explore_button.clicked.connect(lambda: self.switch_page(1))
+        explore_button.clicked.connect(lambda: self.switch_page(self.explore_index))
+
+        publish_button = QPushButton("发布路线")
+        publish_button.setObjectName("navButton")
+        publish_button.clicked.connect(lambda: self.switch_page(self.publish_index))
 
         profile_button = QPushButton("我的")
         profile_button.setObjectName("navButton")
-        profile_button.clicked.connect(lambda: self.switch_page(2))
+        profile_button.clicked.connect(lambda: self.switch_page(self.profile_index))
 
         layout = QVBoxLayout(sidebar)
         layout.setContentsMargins(18, 22, 18, 22)
@@ -119,11 +139,12 @@ class MainWindow(QMainWindow):
         layout.addSpacing(18)
         layout.addWidget(home_button)
         layout.addWidget(explore_button)
+        layout.addWidget(publish_button)
         layout.addWidget(profile_button)
         if self.current_user["role"] == "admin":
             audit_button = QPushButton("审核")
             audit_button.setObjectName("navButton")
-            audit_button.clicked.connect(lambda: self.switch_page(3))
+            audit_button.clicked.connect(lambda: self.switch_page(self.audit_index))
             layout.addWidget(audit_button)
         layout.addStretch()
 
