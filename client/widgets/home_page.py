@@ -56,8 +56,8 @@ QMenu#homeFilterMenu::item {
     background: transparent;
 }
 QMenu#homeFilterMenu::item:selected {
-    background: #edf0e4;
-    color: #33402b;
+    background: #f2e4cf;
+    color: #71320d;
 }
 QMenu#homeFilterMenu::separator {
     height: 1px;
@@ -395,8 +395,8 @@ class RouteCover(QWidget):
         else:
             gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
             gradient.setColorAt(0, QColor("#c8b48d"))
-            gradient.setColorAt(0.48, QColor("#8f9a76"))
-            gradient.setColorAt(1, QColor("#5d6748"))
+            gradient.setColorAt(0.48, QColor("#c99b61"))
+            gradient.setColorAt(1, QColor("#944717"))
             painter.fillRect(rect, gradient)
 
             painter.setPen(QPen(QColor(255, 250, 240, 72), 1))
@@ -434,7 +434,7 @@ class RouteFlowWidget(QWidget):
         rect = self.rect().adjusted(8, 4, -8, -4)
         count = max(1, len(self.nodes))
         y = rect.top() + 16
-        active = QColor("#556B43")
+        active = QColor("#944717")
         normal = QColor("#625950")
         color = QColor(
             int(normal.red() + (active.red() - normal.red()) * self.progress),

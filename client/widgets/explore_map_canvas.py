@@ -205,7 +205,7 @@ class ExploreMapCanvas(QWidget):
 
             if self.heat_mode == "hidden":
                 radius = 7 + min(10, max(0, 5 - point.get("route_count", 0)) * 2)
-                fill = QColor("#47684f" if hidden else "#7e8a63")
+                fill = QColor("#944717" if hidden else "#b9773d")
                 ring = QColor(214, 177, 99, 120 if hidden else 62)
             else:
                 radius = 10 + min(19, score / 6)

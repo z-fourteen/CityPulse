@@ -128,7 +128,7 @@ class PublishMapCanvas(QWidget):
         gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
         gradient.setColorAt(0, QColor("#eee2c8"))
         gradient.setColorAt(0.55, QColor("#d5c49f"))
-        gradient.setColorAt(1, QColor("#b8c0a2"))
+        gradient.setColorAt(1, QColor("#d9b37b"))
         painter.setBrush(gradient)
         painter.setPen(QPen(QColor("#c7ad82"), 1))
         painter.drawRoundedRect(rect, 12, 12)
@@ -143,7 +143,7 @@ class PublishMapCanvas(QWidget):
         selected_ids = {poi["poi_id"] for poi in self.selected_pois}
         selected_points = [point for poi, point in points if poi["poi_id"] in selected_ids]
         if len(selected_points) >= 2:
-            painter.setPen(QPen(QColor("#3D4F41"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setPen(QPen(QColor("#944717"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             for start, end in zip(selected_points, selected_points[1:]):
                 painter.drawLine(start, end)
 
@@ -154,7 +154,7 @@ class PublishMapCanvas(QWidget):
         self._draw_legend(painter, rect)
 
     def _draw_pin(self, painter, point, poi, active):
-        color = QColor("#3D4F41") if active else QColor("#8A5F35")
+        color = QColor("#944717") if active else QColor("#8A5F35")
         painter.setBrush(color)
         painter.setPen(QPen(QColor("#fff8e8"), 1.4))
         painter.drawEllipse(point, 7 if active else 5.5, 7 if active else 5.5)
@@ -383,7 +383,7 @@ class BeadTimeline(QWidget):
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor("#3D4F41"), 2, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap))
+        painter.setPen(QPen(QColor("#944717"), 2, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap))
         painter.drawLine(12, 22, 12, max(22, self.height() - 28))
 
 
@@ -400,13 +400,13 @@ class PreviewFlow(QWidget):
         y = rect.top() + 16
         count = max(1, len(self.nodes))
         points = [QPointF(rect.center().x(), y)] if count == 1 else [QPointF(rect.left() + i * rect.width() / (count - 1), y) for i in range(count)]
-        painter.setPen(QPen(QColor("#3D4F41"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.setPen(QPen(QColor("#944717"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         for start, end in zip(points, points[1:]):
             painter.drawLine(start, end)
         painter.setFont(QFont(self.font().family(), 9))
         for index, point in enumerate(points):
             painter.setBrush(QColor("#FFF9EC"))
-            painter.setPen(QPen(QColor("#3D4F41"), 2))
+            painter.setPen(QPen(QColor("#944717"), 2))
             painter.drawEllipse(point, 5.5, 5.5)
             text = painter.fontMetrics().elidedText(self.nodes[index], Qt.TextElideMode.ElideRight, 82)
             painter.setPen(QColor("#665D52"))
@@ -427,7 +427,7 @@ class RoutePreviewDialog(QDialog):
         pixmap = QPixmap(data.get("cover_file") or "")
         if pixmap.isNull():
             pixmap = QPixmap(430, 230)
-            pixmap.fill(QColor("#AAB08E"))
+            pixmap.fill(QColor("#d9b37b"))
         cover.setPixmap(pixmap)
 
         title = QLabel(data.get("title") or "未命名路线")

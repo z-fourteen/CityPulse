@@ -195,7 +195,7 @@ QCheckBox#authRememberPassword::indicator:checked:hover {
 }
 
 QFrame#sidebar {
-    background: #b7c0a2;
+    background: #d9b37b;
 }
 
 QLabel#appTitle {
@@ -305,7 +305,7 @@ QLineEdit#publishSmallInput {
 
 QLineEdit#publishSearchInput:focus,
 QLineEdit#publishSmallInput:focus {
-    border: 2px solid #3D4F41;
+    border: 2px solid #944717;
     background: rgba(255, 255, 255, 235);
 }
 
@@ -321,7 +321,7 @@ QLineEdit#publishTitleInput {
 
 QLineEdit#publishTitleInput:focus,
 QLineEdit#beadNoteInput:focus {
-    border: 2px solid #3D4F41;
+    border: 2px solid #944717;
     background: #fffefa;
 }
 
@@ -370,12 +370,12 @@ QPushButton#publishThemeChip {
 
 QPushButton#publishThemeChip:hover {
     background: rgba(255, 255, 255, 220);
-    border-color: #3D4F41;
+    border-color: #944717;
 }
 
 QPushButton#publishThemeChip:checked {
-    background: #3D4F41;
-    border-color: #2F3E34;
+    background: #944717;
+    border-color: #71320d;
     color: #fffaf3;
 }
 
@@ -401,7 +401,7 @@ QFrame#beadNodeCard {
 }
 
 QLabel#beadNumber {
-    background: #3D4F41;
+    background: #944717;
     border-radius: 14px;
     color: #fffaf3;
     font-weight: 900;
@@ -445,18 +445,18 @@ QPushButton#publishPreviewButton {
     background: rgba(255, 255, 255, 172);
     border: 1px solid rgba(154, 117, 71, 125);
     border-radius: 22px;
-    color: #3D4F41;
+    color: #944717;
     font-weight: 900;
     padding: 9px 14px;
 }
 
 QPushButton#publishPreviewButton:hover {
     background: rgba(255, 255, 255, 228);
-    border-color: #3D4F41;
+    border-color: #944717;
 }
 
 QPushButton#publishStampButton {
-    background: #3D4F41;
+    background: #944717;
     border: 3px solid rgba(255, 250, 239, 190);
     border-radius: 30px;
     color: #fffaf3;
@@ -470,7 +470,7 @@ QPushButton#publishStampButton {
 }
 
 QPushButton#publishStampButton:hover {
-    background: #34463A;
+    background: #873f13;
     border-color: #D6B16B;
     padding-top: 2px;
 }
@@ -482,7 +482,7 @@ QDialog#routePreviewDialog {
 }
 
 QLabel#previewCover {
-    background: #AAB08E;
+    background: #d9b37b;
     border-radius: 8px;
 }
 
@@ -534,7 +534,7 @@ QFrame#profileMilestoneChip {
 }
 
 QLabel#profileMilestoneNumber {
-    color: #3D4F41;
+    color: #944717;
     font-size: 18px;
     font-weight: 800;
 }
@@ -563,7 +563,7 @@ QPushButton#profileTabButton {
 
 QPushButton#profileTabButton:hover {
     background: rgba(255, 255, 255, 88);
-    color: #3D4F41;
+    color: #944717;
 }
 
 QPushButton#profileTabButton:checked {
@@ -624,13 +624,13 @@ QToolButton#profileModeButton {
 }
 
 QToolButton#profileModeButton:hover {
-    color: #3D4F41;
+    color: #944717;
     background: rgba(255, 255, 255, 86);
 }
 
 QToolButton#profileModeButton:checked {
     color: #fffaf3;
-    background: #3D4F41;
+    background: #944717;
 }
 
 QWidget#footprintMap {
@@ -696,8 +696,8 @@ QLabel#homeCreatePromptText {
 }
 
 QPushButton#homeCreatePromptButton {
-    background: #556b43;
-    border: 1px solid #485a39;
+    background: #944717;
+    border: 1px solid #853f14;
     border-radius: 15px;
     color: #fffaf3;
     font-size: 13px;
@@ -706,8 +706,8 @@ QPushButton#homeCreatePromptButton {
 }
 
 QPushButton#homeCreatePromptButton:hover {
-    background: #485a39;
-    border-color: #3d4d31;
+    background: #873f13;
+    border-color: #77370f;
 }
 
 QFrame#homeSearchBox {
@@ -718,7 +718,7 @@ QFrame#homeSearchBox {
 }
 
 QLabel#homeSearchIcon {
-    color: #556b43;
+    color: #944717;
     font-size: 24px;
     font-weight: 700;
     background: transparent;
@@ -749,8 +749,8 @@ QToolButton#homeFilterChip {
 
 QToolButton#homeFilterChip:hover {
     background: rgba(255, 255, 255, 224);
-    border-color: #7f8b5f;
-    color: #2f352b;
+    border-color: #944717;
+    color: #71320d;
 }
 
 QWidget#homeCityPickerPanel {
@@ -771,7 +771,7 @@ QLabel#homeCityEmpty {
 }
 
 QLabel#homeCityLetter {
-    color: #556b43;
+    color: #944717;
     font-size: 12px;
     font-weight: 800;
     background: transparent;
@@ -787,9 +787,9 @@ QPushButton#homeCityButton {
 }
 
 QPushButton#homeCityButton:hover {
-    background: #edf0e4;
-    border-color: #7f8b5f;
-    color: #33402b;
+    background: #f2e4cf;
+    border-color: #944717;
+    color: #71320d;
 }
 
 QScrollArea#homeCityScroll {
@@ -819,11 +819,11 @@ QPushButton#homeSortButton {
 
 QPushButton#homeSortButton:hover {
     background: rgba(255, 255, 255, 140);
-    color: #33402b;
+    color: #71320d;
 }
 
 QPushButton#homeSortButton:checked {
-    background: #556b43;
+    background: #944717;
     color: #fffaf3;
 }
 
@@ -841,8 +841,8 @@ QMenu::item {
 }
 
 QMenu::item:selected {
-    background: #edf0e4;
-    color: #33402b;
+    background: #f2e4cf;
+    color: #71320d;
 }
 
 QFrame#homeRouteCard {
@@ -862,7 +862,7 @@ QFrame#homeCoverShell {
 }
 
 QLabel#homeRouteTag {
-    background: #556b43;
+    background: #944717;
     color: #fffaf3;
     border-radius: 12px;
     font-size: 12px;
@@ -885,14 +885,14 @@ QLabel#homeRouteMeta {
 QPushButton#homeRouteLink {
     background: transparent;
     border: none;
-    color: #556b43;
+    color: #944717;
     font-weight: 800;
     padding: 4px 0;
 }
 
 QPushButton#homeRouteLink:hover {
     background: transparent;
-    color: #33402b;
+    color: #71320d;
 }
 
 QLabel#homeEmptyText {
@@ -916,8 +916,8 @@ QLabel#routeCardFoot {
 }
 
 QFrame#mapPlaceholder {
-    background: #edf0e4;
-    border: 1px solid #c7ceb7;
+    background: #f2e4cf;
+    border: 1px solid #d9b37b;
     border-radius: 10px;
     min-width: 260px;
 }
@@ -952,8 +952,8 @@ QToolButton#moodChip:hover {
 }
 
 QToolButton#moodChip:checked {
-    background: #526947;
-    border-color: #405337;
+    background: #944717;
+    border-color: #71320d;
     color: #fff8e8;
 }
 
@@ -1073,7 +1073,7 @@ QFrame#exploreRouteMiniCard {
 
 QFrame#exploreRouteMiniCard:hover {
     background: rgba(255, 255, 255, 220);
-    border-color: #526947;
+    border-color: #944717;
 }
 
 QLabel#exploreRouteTitle {
@@ -1171,13 +1171,13 @@ QPushButton#linkButtonMuted {
     background: transparent;
     border: none;
     padding: 3px 2px;
-    color: #7f8b5f;
+    color: #9a6232;
     font-weight: 700;
 }
 
 QPushButton#linkButton:hover,
 QPushButton#linkButtonMuted:hover {
-    color: #5d6744;
+    color: #71320d;
     background: transparent;
 }
 
@@ -1196,7 +1196,7 @@ QPushButton#navButton {
 }
 
 QPushButton#navButton:hover {
-    background: #d9dfca;
+    background: #e8d6bb;
 }
 
 QListWidget, QTableWidget, QTextEdit {
@@ -1214,7 +1214,7 @@ QLineEdit, QComboBox, QDoubleSpinBox {
 }
 
 QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {
-    border: 2px solid #556b43;
+    border: 2px solid #944717;
     background: #ffffff;
 }
 

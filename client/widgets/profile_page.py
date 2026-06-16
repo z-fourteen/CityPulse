@@ -156,12 +156,12 @@ class AvatarBadge(QWidget):
 
         shadow = QLinearGradient(rect.topLeft(), rect.bottomRight())
         shadow.setColorAt(0, QColor("#F8EAD2"))
-        shadow.setColorAt(1, QColor("#B8C09E"))
+        shadow.setColorAt(1, QColor("#d9b37b"))
         painter.setBrush(shadow)
         painter.setPen(QPen(QColor("#D6C5AA"), 1.2))
         painter.drawRoundedRect(rect, 22, 22)
 
-        painter.setPen(QPen(QColor("#3D4F41"), 2.2))
+        painter.setPen(QPen(QColor("#944717"), 2.2))
         painter.drawArc(rect.adjusted(14, 14, -14, -14), 35 * 16, 210 * 16)
 
         painter.setPen(QColor("#2F2A24"))
@@ -340,7 +340,7 @@ class ProfileTabBar(QWidget):
         y = self.height() - 7
         rect = QRectF(self.indicator_x + 12, y, max(0, self.indicator_w - 24), 3)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#3D4F41"))
+        painter.setBrush(QColor("#944717"))
         painter.drawRoundedRect(rect, 1.5, 1.5)
 
 
@@ -363,7 +363,7 @@ class RouteFlowWidget(QWidget):
         else:
             points = [QPointF(rect.left() + i * rect.width() / (count - 1), y) for i in range(count)]
 
-        painter.setPen(QPen(QColor("#3D4F41"), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.setPen(QPen(QColor("#944717"), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         for start, end in zip(points, points[1:]):
             painter.drawLine(start, end)
 
@@ -373,7 +373,7 @@ class RouteFlowWidget(QWidget):
 
         for index, point in enumerate(points):
             painter.setBrush(QColor("#FFF9EC"))
-            painter.setPen(QPen(QColor("#3D4F41"), 1.6))
+            painter.setPen(QPen(QColor("#944717"), 1.6))
             painter.drawEllipse(point, 5, 5)
 
             text = self.nodes[index]
@@ -412,8 +412,8 @@ class RouteCover(QWidget):
         else:
             gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
             gradient.setColorAt(0, QColor("#D8C49E"))
-            gradient.setColorAt(0.50, QColor("#AAB08E"))
-            gradient.setColorAt(1, QColor("#61705A"))
+            gradient.setColorAt(0.50, QColor("#c99b61"))
+            gradient.setColorAt(1, QColor("#944717"))
             painter.fillRect(rect, gradient)
 
             painter.setPen(QPen(QColor(255, 250, 240, 78), 1))
@@ -617,7 +617,7 @@ class FootprintMap(QWidget):
         points = self._scaled_points(rect.adjusted(34, 30, -34, -88))
         for route_data, route_points in points:
             if len(route_points) >= 2:
-                painter.setPen(QPen(QColor("#7B8466"), 2.2, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap))
+                painter.setPen(QPen(QColor("#944717"), 2.2, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap))
                 for start, end in zip(route_points, route_points[1:]):
                     painter.drawLine(start, end)
 
@@ -664,8 +664,8 @@ class FootprintMap(QWidget):
         return points
 
     def _draw_pin(self, painter, point):
-        painter.setPen(QPen(QColor("#2F3E34"), 1.5))
-        painter.setBrush(QColor("#3D4F41"))
+        painter.setPen(QPen(QColor("#71320d"), 1.5))
+        painter.setBrush(QColor("#944717"))
         path = QPainterPath()
         path.addEllipse(QRectF(point.x() - 7, point.y() - 10, 14, 14))
         path.moveTo(point.x() - 5, point.y() + 1)
@@ -702,7 +702,7 @@ class FootprintMap(QWidget):
         font = QFont(self.font())
         font.setPointSize(11)
         painter.setFont(font)
-        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "还没有发布路线，地图正在等待第一枚墨绿色 Pin。")
+        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "还没有发布路线，地图正在等待第一枚焦糖色 Pin。")
 
 
 class TimelineNode(QFrame):
@@ -749,7 +749,7 @@ class TimelineNode(QFrame):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(QPen(QColor("#A8A178"), 1.4, Qt.PenStyle.DashLine))
         painter.drawLine(10, 0, 10, self.height())
-        painter.setBrush(QColor("#3D4F41"))
+        painter.setBrush(QColor("#944717"))
         painter.setPen(QPen(QColor("#FDF7EA"), 2))
         painter.drawEllipse(QPointF(10, 24), 5, 5)
 
@@ -1039,7 +1039,7 @@ class ProfilePage(ProfilePaperCanvas):
         rect = QRectF(2, 2, size - 4, size - 4)
         gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
         gradient.setColorAt(0, QColor("#F8EAD2"))
-        gradient.setColorAt(1, QColor("#B8C09E"))
+        gradient.setColorAt(1, QColor("#d9b37b"))
         painter.setBrush(gradient)
         painter.setPen(QPen(QColor("#D6C5AA"), 2))
         painter.drawRoundedRect(rect, 42, 42)
