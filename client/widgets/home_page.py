@@ -606,7 +606,7 @@ class HomePage(PaperCanvas):
         self.filtered_routes = []
         self.route_nodes = {}
         self.route_cards = []
-        self.page_size = 120
+        self.page_size = 20
         self.render_batch_size = 16
         self._render_cursor = 0
         self._render_timer = QTimer(self)
@@ -619,6 +619,10 @@ class HomePage(PaperCanvas):
         self.hot_cities = []
         self.all_cities = []
         self.themes = []
+        self.main_scroll = None
+        self._next_offset = 0
+        self._has_more_routes = True
+        self._is_loading_more = False
         self._loaded = False
         self._build_ui()
         if auto_load:
@@ -715,6 +719,8 @@ class HomePage(PaperCanvas):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(content)
+        scroll.verticalScrollBar().valueChanged.connect(self._on_main_scroll)
+        self.main_scroll = scroll
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -766,13 +772,15 @@ class HomePage(PaperCanvas):
         self.create_prompt.raise_()
 
     def refresh(self):
+        self.loading_label.setText("姝ｅ湪鍑嗗棣栭〉鍐呭...")
+        self.loading_label.show()
         try:
             data = unwrap_data(
                 self.api_client.get_home_bootstrap(
                     {
                         "user_id": self.current_user.get("user_id"),
                         "sort_by": self.sort_by,
-                        "limit": min(self.page_size, 20),
+                        "limit": self.page_size,
                         "offset": 0,
                         "hot_city_limit": 12,
                     }
@@ -784,6 +792,9 @@ class HomePage(PaperCanvas):
             self.hot_cities = list(data.get("hot_cities") or [])
             self.all_cities = list(data.get("all_cities") or [])
             self.themes = list(data.get("themes") or [])
+            self._next_offset = len(self.routes)
+            self._has_more_routes = len(self.routes) >= self.page_size
+            self._is_loading_more = False
             self.search_panel.update_options(
                 common_cities=self.common_cities,
                 hot_cities=self.hot_cities,
@@ -798,6 +809,9 @@ class HomePage(PaperCanvas):
             self.hot_cities = []
             self.all_cities = []
             self.themes = []
+            self._next_offset = 0
+            self._has_more_routes = False
+            self._is_loading_more = False
             self.search_panel.update_options()
         self._apply_filters()
         self.loading_label.hide()
@@ -846,6 +860,77 @@ class HomePage(PaperCanvas):
             routes.append(route)
         self.filtered_routes = routes
         self._render_cards()
+
+    def _load_more_routes(self):
+        if self._is_loading_more or not self._has_more_routes:
+            return
+
+        self._is_loading_more = True
+        self.loading_label.setText("姝ｅ湪鍔犺浇鏇村璺嚎...")
+        self.loading_label.show()
+        try:
+            data = unwrap_data(
+                self.api_client.get_home_bootstrap(
+                    {
+                        "user_id": self.current_user.get("user_id"),
+                        "sort_by": self.sort_by,
+                        "limit": self.page_size,
+                        "offset": self._next_offset,
+                        "hot_city_limit": 12,
+                    }
+                )
+            )
+            self._append_route_page(
+                list(data.get("routes") or []),
+                data.get("route_poi_summaries") or {},
+            )
+        except Exception as exc:
+            QMessageBox.warning(self, "鏇村璺嚎鍔犺浇澶辫触", str(exc))
+        finally:
+            self._is_loading_more = False
+            self.loading_label.hide()
+
+    def _append_route_page(self, routes, route_nodes):
+        if not routes:
+            self._has_more_routes = False
+            return
+
+        existing_ids = {route.get("route_id") for route in self.routes}
+        appended_routes = []
+        for route in routes:
+            route_id = route.get("route_id")
+            if route_id in existing_ids:
+                continue
+            existing_ids.add(route_id)
+            self.routes.append(route)
+            appended_routes.append(route)
+
+        self.route_nodes.update(route_nodes)
+        self._next_offset += len(routes)
+        self._has_more_routes = len(routes) >= self.page_size
+
+        if not appended_routes:
+            self._queue_load_more_if_needed()
+            return
+
+        new_filtered_routes = [
+            route
+            for route in appended_routes
+            if self._matches_search(route) and self._matches_filters(route)
+        ]
+        if not new_filtered_routes:
+            self._queue_load_more_if_needed()
+            return
+
+        if not self.filtered_routes:
+            self.filtered_routes = new_filtered_routes
+            self._render_cards()
+            return
+
+        self.filtered_routes.extend(new_filtered_routes)
+        self._remove_trailing_spacer(self.left_column)
+        self._remove_trailing_spacer(self.right_column)
+        self._schedule_render()
 
     def _matches_search(self, route):
         if not self.search_text:
@@ -910,6 +995,12 @@ class HomePage(PaperCanvas):
 
         self._render_next_batch()
 
+    def _schedule_render(self):
+        if self._render_cursor >= len(self.filtered_routes):
+            return
+        if not self._render_timer.isActive():
+            self._render_timer.start(0)
+
     def _render_next_batch(self):
         total = len(self.filtered_routes)
         end = min(total, self._render_cursor + self.render_batch_size)
@@ -936,8 +1027,11 @@ class HomePage(PaperCanvas):
         target.addWidget(card)
 
     def _finalize_render_columns(self):
+        self._remove_trailing_spacer(self.left_column)
+        self._remove_trailing_spacer(self.right_column)
         self.left_column.addStretch()
         self.right_column.addStretch()
+        self._queue_load_more_if_needed()
 
     def _route_tag(self, route):
         try:
@@ -970,3 +1064,29 @@ class HomePage(PaperCanvas):
                 widget.deleteLater()
             elif child_layout:
                 self._clear_column(child_layout)
+
+    def _remove_trailing_spacer(self, layout):
+        while layout.count():
+            item = layout.itemAt(layout.count() - 1)
+            if item.widget() or item.layout():
+                return
+            layout.takeAt(layout.count() - 1)
+
+    def _queue_load_more_if_needed(self):
+        if (
+            not self.main_scroll
+            or not self._has_more_routes
+            or self._is_loading_more
+            or self._render_timer.isActive()
+        ):
+            return
+        scrollbar = self.main_scroll.verticalScrollBar()
+        if scrollbar.maximum() <= max(0, self.main_scroll.viewport().height() // 3):
+            QTimer.singleShot(0, self._load_more_routes)
+
+    def _on_main_scroll(self, value):
+        if not self.main_scroll or self._is_loading_more or not self._has_more_routes:
+            return
+        scrollbar = self.main_scroll.verticalScrollBar()
+        if scrollbar.maximum() - value <= 320:
+            self._load_more_routes()
