@@ -27,21 +27,15 @@ from PyQt6.QtWidgets import (
 from citywalk_backend.services.city_service import CityService
 from citywalk_backend.services.poi_service import POIService
 from citywalk_backend.services.route_service import RouteService
+from citywalk_backend.services.theme_service import ThemeService
 from client.widgets.amap_web_view import AMapWebView
+from client.widgets.combo_box_utils import polish_combo_popup
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 COVER_DIR = PROJECT_ROOT / "image" / "routes"
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
-
-THEMES = [
-    (1, "红色文化"),
-    (2, "建筑探索"),
-    (3, "美食文化"),
-    (4, "文艺创意"),
-    (5, "自然生态"),
-]
 
 
 def _haversine_km(a, b):
@@ -223,6 +217,8 @@ class PublishMapView(QWidget):
         self.pois = []
         self.filtered_pois = []
         self.selected_pois = []
+        self.search_results = []
+        self.city_name = ""
         self.keyword = ""
 
         self.layout = QStackedLayout(self)
@@ -247,7 +243,15 @@ class PublishMapView(QWidget):
 
     def filter_pois(self, keyword):
         self.keyword = (keyword or "").strip().lower()
+        if self.keyword and self.web_map.is_available:
+            self.web_map.search_places(self.keyword, self.city_name)
+        elif self.web_map.is_available:
+            self.web_map.search_places("", self.city_name)
+            self.search_results = []
         self._apply_filter()
+
+    def set_city_context(self, city_name):
+        self.city_name = city_name or ""
 
     def set_selected_pois(self, pois):
         self.selected_pois = [self._normalize_poi(poi, selected=True, index=index) for index, poi in enumerate(pois or [])]
@@ -255,7 +259,9 @@ class PublishMapView(QWidget):
         self.web_map.set_selected_points(self.selected_pois)
 
     def _apply_filter(self):
-        if not self.keyword:
+        if self.search_results:
+            source = self.search_results
+        elif not self.keyword:
             source = self.pois
         else:
             source = [
@@ -282,6 +288,7 @@ class PublishMapView(QWidget):
 
     def _normalize_poi(self, poi, selected=False, index=None):
         normalized = dict(poi)
+        normalized["marker_key"] = self._poi_key(normalized)
         normalized["marker_type"] = "footstep" if selected else "pulse"
         normalized["marker_size"] = 30 if selected else 22
         normalized["marker_level"] = "high" if selected else "medium"
@@ -289,6 +296,17 @@ class PublishMapView(QWidget):
         if index is not None:
             normalized["marker_index"] = index + 1
         return normalized
+
+    def _poi_key(self, poi):
+        if poi.get("marker_key"):
+            return str(poi["marker_key"])
+        if poi.get("poi_id"):
+            return f"poi:{poi['poi_id']}"
+        return "search:{name}:{lat}:{lng}".format(
+            name=(poi.get("poi_name") or poi.get("display_name") or "").strip(),
+            lat=poi.get("latitude"),
+            lng=poi.get("longitude"),
+        )
 
 
 class ThemeChip(QPushButton):
@@ -539,13 +557,16 @@ class PublishRoutePage(PublishPaperCanvas):
         self.city_service = CityService()
         self.poi_service = POIService()
         self.route_service = RouteService()
+        self.theme_service = ThemeService()
         self.cities = []
+        self.themes = []
         self.pois = []
         self.selected_pois = []
         self.notes = {}
         self.cover_path = None
         self.cover_file = None
-        self.selected_theme_id = THEMES[1][0]
+        self.selected_theme_id = None
+        self.using_custom_theme = False
         self._build_ui()
         self.refresh()
 
@@ -555,8 +576,9 @@ class PublishRoutePage(PublishPaperCanvas):
 
         map_search = QLineEdit()
         map_search.setObjectName("publishSearchInput")
-        map_search.setPlaceholderText("搜索或点击地图上的 POI...")
+        map_search.setPlaceholderText("搜索地图 POI，或直接点击标记点添加到路线...")
         map_search.textChanged.connect(self.map_canvas.filter_pois)
+        self.map_search_input = map_search
 
         left = QFrame()
         left.setObjectName("publishPanel")
@@ -572,6 +594,7 @@ class PublishRoutePage(PublishPaperCanvas):
 
         self.city_combo = QComboBox()
         self.city_combo.setObjectName("publishCityCombo")
+        polish_combo_popup(self.city_combo)
         self.city_combo.currentIndexChanged.connect(self._city_changed)
 
         self.distance_label = QLabel("0.0 km")
@@ -594,20 +617,15 @@ class PublishRoutePage(PublishPaperCanvas):
 
         theme_row = QHBoxLayout()
         theme_row.setContentsMargins(0, 0, 0, 0)
+        theme_row.setSpacing(8)
         self.theme_group = QButtonGroup(self)
         self.theme_group.setExclusive(True)
-        for theme_id, label in THEMES:
-            chip = ThemeChip(theme_id, label)
-            chip.clicked.connect(lambda checked=False, tid=theme_id: self._set_theme(tid))
-            self.theme_group.addButton(chip)
-            theme_row.addWidget(chip)
-            if theme_id == self.selected_theme_id:
-                chip.setChecked(True)
-        theme_row.addStretch()
+        self.theme_row = theme_row
 
         self.custom_theme = QLineEdit()
         self.custom_theme.setObjectName("publishSmallInput")
-        self.custom_theme.setPlaceholderText("自定义主题备注")
+        self.custom_theme.setPlaceholderText("输入新的主题标签，审核通过后会写入主题库")
+        self.custom_theme.setEnabled(False)
 
         self.cover = CoverDropZone()
         self.cover.cover_changed.connect(self._set_cover)
@@ -690,12 +708,14 @@ class PublishRoutePage(PublishPaperCanvas):
 
     def refresh(self):
         self._load_cities()
+        self._load_themes()
         try:
             self.pois = self.poi_service.search_pois(city_id=self._selected_city_id())
         except Exception as exc:
             QMessageBox.warning(self, "POI 加载失败", str(exc))
             self.pois = []
         self.map_canvas.set_pois(self.pois)
+        self.map_canvas.set_city_context(self._selected_city_name())
 
     def _load_cities(self):
         if self.cities:
@@ -718,6 +738,12 @@ class PublishRoutePage(PublishPaperCanvas):
             return None
         return self.city_combo.currentData()
 
+    def _selected_city_name(self):
+        index = self.city_combo.currentIndex()
+        if index < 0 or index >= len(self.cities):
+            return ""
+        return self.cities[index]["city_name"]
+
     def _city_changed(self):
         try:
             self.pois = self.poi_service.search_pois(city_id=self._selected_city_id())
@@ -726,8 +752,17 @@ class PublishRoutePage(PublishPaperCanvas):
             self.pois = []
         self.selected_pois = []
         self.notes = {}
+        self.map_canvas.set_city_context(self._selected_city_name())
         self.map_canvas.set_pois(self.pois)
         self._sync_nodes()
+
+    def _load_themes(self):
+        try:
+            self.themes = self.theme_service.list_themes()
+        except Exception as exc:
+            QMessageBox.warning(self, "主题加载失败", str(exc))
+            self.themes = []
+        self._render_theme_chips()
 
     def _metric_card(self, title, value_label):
         card = QFrame()
@@ -743,15 +778,68 @@ class PublishRoutePage(PublishPaperCanvas):
 
     def _set_theme(self, theme_id):
         self.selected_theme_id = theme_id
+        self.using_custom_theme = False
+        self.custom_theme.setEnabled(False)
+        self._sync_theme_selection()
+
+    def _set_custom_theme(self):
+        self.selected_theme_id = None
+        self.using_custom_theme = True
+        self.custom_theme.setEnabled(True)
+        self.custom_theme.setFocus()
+        self._sync_theme_selection()
+
+    def _render_theme_chips(self):
+        while self.theme_row.count():
+            item = self.theme_row.takeAt(0)
+            widget = item.widget()
+            if widget:
+                self.theme_group.removeButton(widget)
+                widget.deleteLater()
+
+        valid_theme_ids = {theme["theme_id"] for theme in self.themes}
+        if self.selected_theme_id not in valid_theme_ids:
+            self.selected_theme_id = self.themes[0]["theme_id"] if self.themes and not self.using_custom_theme else None
+
+        for theme in self.themes:
+            chip = ThemeChip(theme["theme_id"], theme["theme_name"])
+            chip.clicked.connect(
+                lambda checked=False, tid=theme["theme_id"]: self._set_theme(tid)
+            )
+            self.theme_group.addButton(chip)
+            self.theme_row.addWidget(chip)
+
+        custom_chip = ThemeChip("__custom__", "自定义")
+        custom_chip.clicked.connect(self._set_custom_theme)
+        self.theme_group.addButton(custom_chip)
+        self.theme_row.addWidget(custom_chip)
+        self.custom_theme_chip = custom_chip
+        self.theme_row.addStretch()
+        self._sync_theme_selection()
+
+    def _sync_theme_selection(self):
+        for button in self.theme_group.buttons():
+            if getattr(button, "theme_id", None) == self.selected_theme_id:
+                button.setChecked(True)
+            elif button is getattr(self, "custom_theme_chip", None):
+                button.setChecked(self.using_custom_theme)
+            else:
+                button.setChecked(False)
 
     def _set_cover(self, cover_path):
         self.cover_path = cover_path
         self.cover_file = str(PROJECT_ROOT / cover_path.lstrip("/"))
 
     def _add_poi(self, poi):
-        if any(item["poi_id"] == poi["poi_id"] for item in self.selected_pois):
+        selected_index = self._selected_poi_index(poi)
+        if selected_index >= 0:
+            selected = self.selected_pois.pop(selected_index)
+            self.notes.pop(selected.get("poi_id"), None)
+            self._sync_nodes()
             return
-        self.selected_pois.append(poi)
+
+        normalized_poi = self._ensure_selected_poi(poi)
+        self.selected_pois.append(normalized_poi)
         self._sync_nodes()
 
     def _remove_poi(self, poi_id):
@@ -761,6 +849,44 @@ class PublishRoutePage(PublishPaperCanvas):
 
     def _set_note(self, poi_id, text):
         self.notes[poi_id] = text
+
+    def _selected_poi_index(self, poi):
+        target_key = self._poi_identity(poi)
+        for index, item in enumerate(self.selected_pois):
+            if self._poi_identity(item) == target_key:
+                return index
+        return -1
+
+    def _poi_identity(self, poi):
+        if poi.get("poi_id"):
+            return f"poi:{poi['poi_id']}"
+        if poi.get("marker_key"):
+            return f"marker:{poi['marker_key']}"
+        return "coord:{lat}:{lng}:{name}".format(
+            lat=poi.get("latitude"),
+            lng=poi.get("longitude"),
+            name=(poi.get("poi_name") or "").strip(),
+        )
+
+    def _ensure_selected_poi(self, poi):
+        normalized = dict(poi)
+        if normalized.get("poi_id"):
+            normalized["marker_key"] = normalized.get("marker_key") or f"poi:{normalized['poi_id']}"
+            return normalized
+
+        poi_id = self.poi_service.ensure_poi(self._selected_city_id(), normalized)
+        normalized["poi_id"] = poi_id
+        normalized["city_id"] = self._selected_city_id()
+        normalized["city_name"] = normalized.get("city_name") or self._selected_city_name()
+        normalized["category_name"] = normalized.get("category_name") or "用户发现"
+        normalized["address"] = normalized.get("address") or normalized.get("poi_name") or "地图检索点"
+        normalized["description"] = normalized.get("description") or normalized.get("poi_name") or "地图检索点"
+        normalized["marker_key"] = normalized.get("marker_key") or f"poi:{poi_id}"
+
+        if not any(existing.get("poi_id") == poi_id for existing in self.pois):
+            self.pois.append(normalized)
+            self.map_canvas.set_pois(self.pois)
+        return normalized
 
     def _sync_nodes(self):
         self.map_canvas.set_selected_pois(self.selected_pois)
@@ -809,11 +935,21 @@ class PublishRoutePage(PublishPaperCanvas):
         if city_id is None:
             QMessageBox.warning(self, "缺少路线城市", "请先选择这条路线所属的城市。")
             return
+
+        requested_theme_name = self.custom_theme.text().strip() if self.using_custom_theme else None
+        if self.using_custom_theme and not requested_theme_name:
+            QMessageBox.warning(self, "缺少自定义主题", "请输入新的主题标签名称。")
+            return
+        if not self.using_custom_theme and self.selected_theme_id is None:
+            QMessageBox.warning(self, "缺少主题标签", "请选择一个已有主题，或切换到自定义主题。")
+            return
+
         route_data = {
             "route_name": title,
             "theme_id": self.selected_theme_id,
+            "requested_theme_name": requested_theme_name,
             "city_id": city_id,
-            "description": self.custom_theme.text().strip() or "由 CityPulse 用户发布的城市漫游路线。",
+            "description": f"由 {self.current_user['username']} 发布的城市漫游路线。",
             "cover_image_url": self.cover_path,
             "total_distance": round(self._route_distance(), 2),
             "estimated_duration": self._total_duration(),
@@ -850,6 +986,12 @@ class PublishRoutePage(PublishPaperCanvas):
     def _reset_form(self):
         self.title_input.clear()
         self.custom_theme.clear()
+        self.using_custom_theme = False
+        if self.themes:
+            self.selected_theme_id = self.themes[0]["theme_id"]
+        self.custom_theme.setEnabled(False)
+        self._sync_theme_selection()
+        self.map_search_input.clear()
         self.stay_slider.setValue(0)
         self.selected_pois = []
         self.notes = {}

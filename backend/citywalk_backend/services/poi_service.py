@@ -1,8 +1,10 @@
-﻿from citywalk_backend.repositories.poi_repository import POIRepository
+from citywalk_backend.repositories.poi_repository import POIRepository
 
 
 class POIService:
     """POI search and detail business service."""
+
+    USER_DISCOVERED_CATEGORY = "用户发现"
 
     def __init__(self, poi_repository=None):
         self.poi_repository = poi_repository or POIRepository()
@@ -21,3 +23,40 @@ class POIService:
             raise ValueError("POI not found.")
         return poi
 
+    def ensure_poi(self, city_id, poi_data):
+        if city_id is None:
+            raise ValueError("city_id is required.")
+        if not poi_data:
+            raise ValueError("poi_data is required.")
+
+        existing_poi_id = poi_data.get("poi_id")
+        if existing_poi_id:
+            return int(existing_poi_id)
+
+        poi_name = (poi_data.get("poi_name") or poi_data.get("display_name") or "").strip()
+        address = (poi_data.get("address") or poi_name).strip()
+        if not poi_name:
+            raise ValueError("poi_name is required.")
+        if not address:
+            raise ValueError("address is required.")
+
+        latitude = self._normalize_coordinate(poi_data.get("latitude"), 8)
+        longitude = self._normalize_coordinate(poi_data.get("longitude"), 8)
+
+        return self.poi_repository.find_or_create_from_map(
+            city_id=city_id,
+            poi_name=poi_name,
+            latitude=latitude,
+            longitude=longitude,
+            address=address,
+            description=(poi_data.get("description") or poi_name).strip(),
+            image_url=poi_data.get("image_url"),
+            category_name=poi_data.get("category_name"),
+            fallback_category_name=self.USER_DISCOVERED_CATEGORY,
+        )
+
+    def _normalize_coordinate(self, value, digits):
+        try:
+            return f"{round(float(value), digits):.{digits}f}"
+        except (TypeError, ValueError):
+            raise ValueError("latitude and longitude are required.")

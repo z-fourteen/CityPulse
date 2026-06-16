@@ -1,15 +1,20 @@
-﻿from citywalk_backend.repositories.review_repository import ReviewRepository
-from citywalk_backend.repositories.route_repository import RouteRepository
 from citywalk_backend.core.security import has_role
 from citywalk_backend.db.transaction import transaction
+from citywalk_backend.repositories.poi_repository import POIRepository
+from citywalk_backend.repositories.review_repository import ReviewRepository
+from citywalk_backend.repositories.route_repository import RouteRepository
+from citywalk_backend.repositories.theme_repository import ThemeRepository
+from citywalk_backend.services.poi_service import POIService
 
 
 class RouteService:
     """Route browsing and detail business service."""
 
-    def __init__(self, route_repository=None, review_repository=None):
+    def __init__(self, route_repository=None, review_repository=None, theme_repository=None, poi_service=None):
         self.route_repository = route_repository or RouteRepository()
         self.review_repository = review_repository or ReviewRepository()
+        self.theme_repository = theme_repository or ThemeRepository()
+        self.poi_service = poi_service or POIService(POIRepository())
 
     def list_routes(self, city_id=None, theme_id=None, sort_by="hot"):
         if sort_by not in {"hot", "latest", "updated", "rating"}:
@@ -18,6 +23,10 @@ class RouteService:
 
     def list_created_routes(self, user_id, published_only=False):
         return self.route_repository.list_by_creator(user_id, published_only=published_only)
+
+    def list_pending_routes(self, admin_user):
+        self._require_role(admin_user, "admin")
+        return self.route_repository.list_pending()
 
     def list_route_poi_summaries(self, route_ids, limit_per_route=4):
         return self.route_repository.list_poi_summaries_for_routes(
@@ -42,12 +51,14 @@ class RouteService:
     def create_route(self, user, route_data, poi_items):
         self._require_login(user)
         self._validate_poi_items(poi_items)
+        self._validate_theme_fields(route_data)
 
         with transaction() as cursor:
             route_id = self.route_repository.create_route(
                 route_name=route_data["route_name"],
                 theme_id=route_data["theme_id"],
                 city_id=route_data["city_id"],
+                requested_theme_name=route_data.get("requested_theme_name"),
                 description=route_data.get("description"),
                 cover_image_url=route_data.get("cover_image_url"),
                 creator_id=user["user_id"],
@@ -70,6 +81,7 @@ class RouteService:
         self._require_route_owner_or_admin(user, route_id)
         is_admin = has_role(user.get("role"), "admin")
         self._validate_poi_items(poi_items)
+        self._validate_theme_fields(route_data)
 
         with transaction() as cursor:
             self.route_repository.update_route(
@@ -77,6 +89,7 @@ class RouteService:
                 route_name=route_data["route_name"],
                 theme_id=route_data["theme_id"],
                 city_id=route_data["city_id"],
+                requested_theme_name=route_data.get("requested_theme_name"),
                 description=route_data.get("description"),
                 cover_image_url=route_data.get("cover_image_url"),
                 total_distance=route_data.get("total_distance", 0),
@@ -105,6 +118,8 @@ class RouteService:
         self._require_role(admin_user, "admin")
         target_status = "published" if approved else "draft"
         with transaction() as cursor:
+            if approved:
+                self._resolve_requested_theme(route_id, cursor)
             affected_rows = self.route_repository.update_pending_status(route_id, target_status, cursor=cursor)
         if affected_rows == 0:
             raise ValueError("Route is not pending or does not exist.")
@@ -117,9 +132,12 @@ class RouteService:
 
     def _insert_route_pois(self, route_id, poi_items, cursor):
         for index, item in enumerate(poi_items, start=1):
+            poi_id = item.get("poi_id")
+            if not poi_id:
+                poi_id = self.poi_service.ensure_poi(item.get("city_id"), item)
             self.route_repository.add_route_poi(
                 route_id=route_id,
-                poi_id=item["poi_id"],
+                poi_id=poi_id,
                 sequence_order=index,
                 segment_distance=item.get("segment_distance", 0),
                 estimated_time=item.get("estimated_time", 0),
@@ -131,8 +149,41 @@ class RouteService:
         if not poi_items:
             raise ValueError("A route must contain at least one POI.")
         for item in poi_items:
-            if "poi_id" not in item:
-                raise ValueError("Each route POI item must contain poi_id.")
+            if item.get("poi_id"):
+                continue
+            if item.get("city_id") is None:
+                raise ValueError("Each route POI item without poi_id must contain city_id.")
+            if not (item.get("poi_name") or item.get("display_name")):
+                raise ValueError("Each route POI item without poi_id must contain poi_name.")
+            if item.get("latitude") in (None, "") or item.get("longitude") in (None, ""):
+                raise ValueError("Each route POI item without poi_id must contain latitude and longitude.")
+
+    def _validate_theme_fields(self, route_data):
+        theme_id = route_data.get("theme_id")
+        requested_theme_name = (route_data.get("requested_theme_name") or "").strip()
+        if theme_id and requested_theme_name:
+            raise ValueError("Cannot submit both theme_id and requested_theme_name.")
+        if not theme_id and not requested_theme_name:
+            raise ValueError("Either theme_id or requested_theme_name is required.")
+
+    def _resolve_requested_theme(self, route_id, cursor):
+        route = self.route_repository.get_route_for_permission(route_id)
+        if not route:
+            raise ValueError("Route not found.")
+        requested_theme_name = (route.get("requested_theme_name") or "").strip()
+        if not requested_theme_name:
+            return
+
+        existing = self.theme_repository.get_by_name(requested_theme_name, cursor=cursor)
+        if existing:
+            theme_id = existing["theme_id"]
+        else:
+            theme_id = self.theme_repository.create_theme(
+                requested_theme_name,
+                theme_description=f"由用户投稿路线审核通过后新增的主题：{requested_theme_name}",
+                cursor=cursor,
+            )
+        self.route_repository.update_theme(route_id, theme_id, requested_theme_name=None, cursor=cursor)
 
     def _require_login(self, user):
         if not user or not user.get("user_id"):
@@ -152,4 +203,3 @@ class RouteService:
             raise ValueError("Route not found.")
         if route["creator_id"] != user["user_id"]:
             raise PermissionError("Only the route creator or an admin can edit this route.")
-
