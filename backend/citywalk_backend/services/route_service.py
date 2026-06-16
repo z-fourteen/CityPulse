@@ -27,6 +27,17 @@ class RouteService:
             offset=offset,
         )
 
+    def list_routes_light(self, city_id=None, theme_id=None, sort_by="updated", limit=None, offset=0):
+        if sort_by not in {"latest", "updated"}:
+            raise ValueError("sort_by must be one of: latest, updated.")
+        return self.route_repository.list_published_light(
+            city_id=city_id,
+            theme_id=theme_id,
+            sort_by=sort_by,
+            limit=limit,
+            offset=offset,
+        )
+
     def list_created_routes(self, user_id, published_only=False):
         return self.route_repository.list_by_creator(user_id, published_only=published_only)
 

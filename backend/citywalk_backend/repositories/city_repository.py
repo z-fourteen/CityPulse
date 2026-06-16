@@ -30,14 +30,12 @@ class CityRepository:
                 c.`province`,
                 c.`region`,
                 c.`pinyin_initial`,
-                COUNT(r.`route_id`) AS `route_count`,
-                COALESCE(SUM(rs.`popularity_score`), 0) AS `popularity_score`
+                COUNT(r.`route_id`) AS `route_count`
             FROM `City` c
             JOIN `Route` r ON c.`city_id` = r.`city_id`
-            JOIN `Route_Stats` rs ON r.`route_id` = rs.`route_id`
             WHERE r.`status` = 'published'
             GROUP BY c.`city_id`, c.`city_name`, c.`province`, c.`region`, c.`pinyin_initial`
-            ORDER BY `route_count` DESC, `popularity_score` DESC, c.`city_name` ASC
+            ORDER BY `route_count` DESC, c.`city_name` ASC
             LIMIT %s
         """
         with get_cursor() as cursor:

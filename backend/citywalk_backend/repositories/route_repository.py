@@ -52,6 +52,43 @@ class RouteRepository:
             cursor.execute(sql, tuple(params))
             return cursor.fetchall()
 
+    def list_published_light(self, city_id=None, theme_id=None, sort_by="updated", limit=None, offset=0):
+        order_sql = {
+            "latest": "r.`create_time` DESC, r.`route_id` DESC",
+            "updated": "r.`update_time` DESC, r.`create_time` DESC, r.`route_id` DESC",
+        }.get(sort_by, "r.`update_time` DESC, r.`create_time` DESC, r.`route_id` DESC")
+
+        sql = f"""
+            SELECT
+                r.`route_id`,
+                r.`route_name`,
+                t.`theme_name`,
+                c.`city_name`,
+                r.`description`,
+                r.`cover_image_url`,
+                r.`total_distance`,
+                r.`estimated_duration`,
+                0 AS `view_count`,
+                0 AS `collect_count`,
+                0 AS `review_count`,
+                0 AS `avg_rating`,
+                0 AS `popularity_score`
+            FROM `Route` r
+            JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
+            JOIN `City` c ON r.`city_id` = c.`city_id`
+            WHERE r.`status` = 'published'
+              AND (%s IS NULL OR r.`city_id` = %s)
+              AND (%s IS NULL OR r.`theme_id` = %s)
+            ORDER BY {order_sql}
+        """
+        params = [city_id, city_id, theme_id, theme_id]
+        if limit is not None:
+            sql += "\n LIMIT %s OFFSET %s"
+            params.extend((int(limit), max(0, int(offset))))
+        with get_cursor() as cursor:
+            cursor.execute(sql, tuple(params))
+            return cursor.fetchall()
+
     def get_detail(self, route_id):
         sql = """
             SELECT
