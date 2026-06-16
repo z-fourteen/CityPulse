@@ -4,7 +4,7 @@
 class ReviewRepository:
     """Database access methods for review-related queries."""
 
-    def list_by_route(self, route_id):
+    def list_by_route(self, route_id, limit=None, offset=0):
         sql = """
             SELECT
                 rev.`review_id`,
@@ -17,8 +17,12 @@ class ReviewRepository:
             WHERE rev.`route_id` = %s
             ORDER BY rev.`review_time` DESC
         """
+        params = [route_id]
+        if limit is not None:
+            sql += "\n LIMIT %s OFFSET %s"
+            params.extend((int(limit), max(0, int(offset))))
         with get_cursor() as cursor:
-            cursor.execute(sql, (route_id,))
+            cursor.execute(sql, tuple(params))
             return cursor.fetchall()
 
     def upsert(self, route_id, user_id, rating, comment):
