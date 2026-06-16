@@ -1521,15 +1521,6 @@ QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {
     background: #ffffff;
 }
 
-QComboBox::drop-down {
-    subcontrol-origin: padding;
-    subcontrol-position: top right;
-    width: 32px;
-    border: none;
-    border-top-right-radius: 18px;
-    border-bottom-right-radius: 18px;
-    background: transparent;
-}
 
 QComboBox QAbstractItemView {
     background: #fffaf1;

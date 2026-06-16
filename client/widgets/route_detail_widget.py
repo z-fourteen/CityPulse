@@ -720,6 +720,72 @@ class MiniRouteMap(QWidget):
         painter.drawRoundedRect(rect, 8, 8)
 
 
+    def _paint_poi_markers(self, painter):
+        """Draw animated POI markers (handles both static-map and hand-drawn modes)."""
+        points = self._points()
+        if not points:
+            return
+
+        progress = self._anim_progress()
+        prev_point = None
+        cur_point = None
+
+        for index, (poi, point) in enumerate(points, start=1):
+            poi_id = poi.get("poi_id")
+            is_prev = poi_id == self._anim_prev_id
+            is_cur = poi_id == self.active_poi_id
+
+            if is_cur:
+                cur_point = point
+            if is_prev:
+                prev_point = point
+
+            # Determine radius and opacity
+            if progress < 1 and is_prev and is_cur != is_prev:
+                radius = 3 + (9 - 3) * (1 - progress)
+                alpha = int(255 * (1 - progress * 0.5))
+                fill = QColor(61, 79, 65, alpha)
+            elif progress < 1 and is_cur and is_cur != (poi_id == self._anim_prev_id if self._anim_prev_id else False):
+                radius = 6 + (9 - 6) * progress
+                alpha = int(255 * (0.5 + 0.5 * progress))
+                fill = QColor("#3D4F41")
+                glow_radius = radius + 4 * (1 - progress)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(61, 79, 65, int(60 * (1 - progress))))
+                painter.drawEllipse(point, glow_radius, glow_radius)
+            else:
+                radius = 9 if is_cur else 6
+                fill = QColor("#3D4F41") if is_cur else QColor("#8A5F35")
+
+            painter.setBrush(fill)
+            painter.setPen(QPen(QColor("#fff9ec"), 2 if is_cur else 1.2))
+            painter.drawEllipse(point, radius, radius)
+
+            # Number label
+            painter.setPen(QColor("#2C251E"))
+            font = QFont(self.font())
+            font.setPointSize(8)
+            font.setBold(is_cur)
+            painter.setFont(font)
+            painter.drawText(
+                QRectF(point.x() + 9, point.y() - 13, 92, 24),
+                Qt.AlignmentFlag.AlignVCenter,
+                str(index),
+            )
+
+        # ── Animated walking footstep ──
+        if progress < 1 and prev_point and cur_point and prev_point != cur_point:
+            painter.setPen(Qt.PenStyle.NoPen)
+            foot_x = prev_point.x() + (cur_point.x() - prev_point.x()) * progress
+            foot_y = prev_point.y() + (cur_point.y() - prev_point.y()) * progress
+            painter.setBrush(QColor(61, 79, 65, int(100 * (1 - progress))))
+            painter.drawEllipse(QPointF(foot_x, foot_y), 8, 8)
+            painter.setBrush(QColor("#3D4F41"))
+            painter.drawEllipse(QPointF(foot_x, foot_y), 5, 5)
+            painter.setBrush(QColor("#A8D5A2"))
+            painter.drawEllipse(QPointF(foot_x, foot_y), 2.5, 2.5)
+
+
 class LogbookCard(QFrame):
     selected = pyqtSignal(int)
 
