@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
@@ -206,6 +207,8 @@ class AuditPage(QWidget):
 
         panel = QFrame()
         panel.setObjectName("softPanel")
+        panel.setMinimumHeight(520)
+        panel.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
         self.summary = QLabel("正在加载待审核路线...")
         self.summary.setObjectName("pageSubtitle")
@@ -218,6 +221,7 @@ class AuditPage(QWidget):
         self.table.setHorizontalHeaderLabels(
             ["", "ID", "路线", "主题", "城市", "作者", "提交时间", "操作"]
         )
+        self.table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -263,7 +267,7 @@ class AuditPage(QWidget):
         panel_layout.setContentsMargins(18, 16, 18, 16)
         panel_layout.setSpacing(12)
         panel_layout.addWidget(self.summary)
-        panel_layout.addWidget(self.table)
+        panel_layout.addWidget(self.table, 1)
         panel_layout.addLayout(actions)
 
         layout = QVBoxLayout(self)
@@ -272,8 +276,7 @@ class AuditPage(QWidget):
         layout.addWidget(eyebrow)
         layout.addWidget(title)
         layout.addWidget(subtitle)
-        layout.addWidget(panel)
-        layout.addStretch()
+        layout.addWidget(panel, 1)
 
     def refresh(self):
         try:
