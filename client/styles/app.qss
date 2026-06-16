@@ -337,13 +337,13 @@ QFrame#routeDetailStatChip {
 
 QLabel#routeDetailStatTitle {
     color: #8A5F35;
-    font-size: 12px;
+    font-size: 10px;
     font-weight: 800;
 }
 
 QLabel#routeDetailStatValue {
     color: #2C251E;
-    font-size: 15px;
+    font-size: 12px;
     font-weight: 900;
 }
 
@@ -1651,4 +1651,11 @@ QPushButton#themedMessagePrimaryButton:pressed {
 QStatusBar {
     background: #f2e4cf;
     color: #66513d;
+}
+
+QToolTip {
+    background: #fffaf1;
+    color: #2f2a24;
+    border: 1px solid #d8c6ad;
+    padding: 6px 8px;
 }

@@ -1,8 +1,16 @@
-from pathlib import Path
 import json
+from pathlib import Path
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QUrl, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtGui import (
+    QColor,
+    QFont,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from PyQt6.QtWidgets import (
     QButtonGroup,
@@ -23,11 +31,14 @@ from PyQt6.QtWidgets import (
 
 from client.map.static_amap_provider import StaticAMapProvider
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PAPER_TEXTURE = PROJECT_ROOT / "client" / "resources" / "auth" / "paper_texture.png"
-LEAF_SHADOW_LEFT = PROJECT_ROOT / "client" / "resources" / "auth" / "leaf_shadow_left.png"
-LEAF_SHADOW_RIGHT = PROJECT_ROOT / "client" / "resources" / "auth" / "leaf_shadow_right.png"
+LEAF_SHADOW_LEFT = (
+    PROJECT_ROOT / "client" / "resources" / "auth" / "leaf_shadow_left.png"
+)
+LEAF_SHADOW_RIGHT = (
+    PROJECT_ROOT / "client" / "resources" / "auth" / "leaf_shadow_right.png"
+)
 
 
 def _asset_path(raw_path):
@@ -100,7 +111,9 @@ class HeroImage(QWidget):
 
     def set_route(self, route):
         self.title = route.get("route_name", "未命名路线")
-        self.subtitle = f"{route.get('city_name', '城市')} · {route.get('theme_name', '漫游')}"
+        self.subtitle = (
+            f"{route.get('city_name', '城市')} · {route.get('theme_name', '漫游')}"
+        )
         image_path = _asset_path(route.get("cover_image_url"))
         self.pixmap = QPixmap(str(image_path)) if image_path else QPixmap()
         self.update()
@@ -134,7 +147,11 @@ class HeroImage(QWidget):
                 Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                 Qt.TransformationMode.SmoothTransformation,
             )
-            painter.drawPixmap((self.width() - scaled.width()) // 2, (self.height() - scaled.height()) // 2, scaled)
+            painter.drawPixmap(
+                (self.width() - scaled.width()) // 2,
+                (self.height() - scaled.height()) // 2,
+                scaled,
+            )
 
         shade = QLinearGradient(rect.topLeft(), rect.bottomLeft())
         shade.setColorAt(0, QColor(20, 18, 14, 44))
@@ -150,16 +167,140 @@ class HeroImage(QWidget):
         title_font.setPointSize(25)
         title_font.setBold(True)
         painter.setFont(title_font)
-        title = painter.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, self.width() - 72)
-        painter.drawText(QRectF(34, self.height() - 104, self.width() - 68, 42), Qt.AlignmentFlag.AlignLeft, title)
+        title = painter.fontMetrics().elidedText(
+            self.title, Qt.TextElideMode.ElideRight, self.width() - 72
+        )
+        painter.drawText(
+            QRectF(34, self.height() - 104, self.width() - 68, 42),
+            Qt.AlignmentFlag.AlignLeft,
+            title,
+        )
 
         subtitle_font = QFont(self.font())
         subtitle_font.setPointSize(12)
         subtitle_font.setBold(True)
         painter.setFont(subtitle_font)
         painter.setPen(QColor(255, 248, 232, 220))
-        subtitle = painter.fontMetrics().elidedText(self.subtitle, Qt.TextElideMode.ElideRight, self.width() - 72)
-        painter.drawText(QRectF(36, self.height() - 62, self.width() - 72, 26), Qt.AlignmentFlag.AlignLeft, subtitle)
+        subtitle = painter.fontMetrics().elidedText(
+            self.subtitle, Qt.TextElideMode.ElideRight, self.width() - 72
+        )
+        painter.drawText(
+            QRectF(36, self.height() - 62, self.width() - 72, 26),
+            Qt.AlignmentFlag.AlignLeft,
+            subtitle,
+        )
+
+
+class HeroToolButton(QToolButton):
+    def __init__(self, tone="paper", parent=None):
+        super().__init__(parent)
+        self.tone = tone
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        radius = min(rect.width(), rect.height()) / 2
+
+        if self.tone == "brass":
+            fill = QColor("#D6B16B") if self.isChecked() else QColor(214, 177, 107, 226)
+            border = QColor(138, 95, 53, 215)
+        else:
+            fill = QColor(255, 250, 239, 228)
+            border = QColor(255, 255, 255, 225)
+
+        if self.underMouse() and self.isEnabled():
+            fill = fill.lighter(106)
+        if not self.isEnabled():
+            fill = QColor(245, 234, 216, 150)
+            border = QColor(255, 255, 255, 120)
+
+        painter.setPen(QPen(border, 1.5 if self.tone == "paper" else 2))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(rect, radius, radius)
+
+        font = QFont(self.font())
+        font.setPointSize(23 if self.tone == "paper" else 21)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor("#2C251E"))
+        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, self.text())
+
+    def enterEvent(self, event):
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.update()
+        super().leaveEvent(event)
+
+
+class HeroCTAButton(QPushButton):
+    def __init__(self, text, parent=None):
+        super().__init__(text, parent)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        base_rect = QRectF(self.rect()).adjusted(2, 4, -2, -4)
+        if not self.isEnabled():
+            fill = QColor("#9BA090")
+        elif self.isDown():
+            fill = QColor("#263729")
+        elif self.underMouse():
+            fill = QColor("#314234")
+        else:
+            fill = QColor("#3D4F41")
+
+        if self.underMouse() and self.isEnabled() and not self.isDown():
+            shadow_rect = QRectF(base_rect).translated(0, 4)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(44, 37, 30, 55))
+            painter.drawRoundedRect(
+                shadow_rect, shadow_rect.height() / 2, shadow_rect.height() / 2
+            )
+            rect = QRectF(base_rect).translated(0, -2)
+        elif self.isDown():
+            rect = QRectF(base_rect).translated(0, 1)
+        else:
+            rect = base_rect
+
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(fill)
+        painter.drawRoundedRect(rect, rect.height() / 2, rect.height() / 2)
+
+        font = QFont(self.font())
+        font.setPointSize(15)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor("#FFFAF3"))
+        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, self.text())
+
+    def enterEvent(self, event):
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        self.update()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self.update()
+        super().mouseReleaseEvent(event)
+
+
+class HeroStatPanel(QFrame):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+
+    def paintEvent(self, event):
+        return
 
 
 class StatChip(QFrame):
@@ -172,10 +313,18 @@ class StatChip(QFrame):
         value_label.setObjectName("routeDetailStatValue")
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 9, 12, 9)
-        layout.setSpacing(2)
+        layout.setContentsMargins(12, 4, 12, 4)
+        layout.setSpacing(1)
         layout.addWidget(title_label)
         layout.addWidget(value_label)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        painter.setPen(QPen(QColor(255, 255, 255, 105), 1))
+        painter.setBrush(QColor(255, 250, 239, 145))
+        painter.drawRoundedRect(rect, 7, 7)
 
 
 class HeroStage(QWidget):
@@ -189,39 +338,41 @@ class HeroStage(QWidget):
         super().__init__(parent)
         self.setMinimumHeight(340)
         self.hero = HeroImage(self)
-        self.back_button = QToolButton(self)
+        self.back_button = HeroToolButton("paper", self)
         self.back_button.setObjectName("routeDetailFloatButton")
         self.back_button.setText("‹")
         self.back_button.setToolTip("返回首页")
         self.back_button.clicked.connect(self.back_requested.emit)
 
-        self.share_button = QToolButton(self)
+        self.share_button = HeroToolButton("paper", self)
         self.share_button.setObjectName("routeDetailFloatButton")
         self.share_button.setText("↗")
         self.share_button.setToolTip("分享路线")
         self.share_button.clicked.connect(self.share_requested.emit)
 
-        self.favorite_button = QToolButton(self)
+        self.favorite_button = HeroToolButton("brass", self)
         self.favorite_button.setObjectName("routeDetailBinderButton")
-        self.favorite_button.setText("○")
+        self.favorite_button.setText("☆")
         self.favorite_button.setCheckable(True)
         self.favorite_button.setToolTip("装订到书架")
         self.favorite_button.clicked.connect(self.favorite_toggled.emit)
 
-        self.refresh_button = QToolButton(self)
+        self.refresh_button = HeroToolButton("paper", self)
         self.refresh_button.setObjectName("routeDetailFloatButton")
         self.refresh_button.setText("↻")
         self.refresh_button.setToolTip("刷新路线详情")
         self.refresh_button.clicked.connect(self.refresh_requested.emit)
 
-        self.stat_panel = QFrame(self)
+        self.stat_panel = HeroStatPanel(self)
         self.stat_panel.setObjectName("routeDetailStatPanel")
         self.stat_grid = QGridLayout(self.stat_panel)
-        self.stat_grid.setContentsMargins(14, 12, 14, 12)
-        self.stat_grid.setHorizontalSpacing(8)
-        self.stat_grid.setVerticalSpacing(8)
+        self.stat_grid.setContentsMargins(0, 0, 0, 0)
+        self.stat_grid.setHorizontalSpacing(6)
+        self.stat_grid.setVerticalSpacing(6)
 
         self.cta_button = QPushButton("开启漫游导航", self)
+        self.cta_button.hide()
+        self.cta_button = HeroCTAButton("开启漫游导航", self)
         self.cta_button.setObjectName("routeDetailCTA")
         self.cta_button.clicked.connect(self.navigate_requested.emit)
 
@@ -251,13 +402,17 @@ class HeroStage(QWidget):
     def clear(self):
         self.hero.clear()
         self.set_enabled(False)
-        self._set_stats([("路程", "--"), ("用时", "--"), ("树荫", "--"), ("评分", "--")])
+        self._set_stats(
+            [("路程", "--"), ("用时", "--"), ("树荫", "--"), ("评分", "--")]
+        )
         self.set_collected(False)
 
     def set_collected(self, is_collected):
         self.favorite_button.setChecked(is_collected)
-        self.favorite_button.setText("●" if is_collected else "○")
-        self.favorite_button.setToolTip("已装订至你的个人主页书架" if is_collected else "装订到书架")
+        self.favorite_button.setText("★" if is_collected else "☆")
+        self.favorite_button.setToolTip(
+            "已装订至你的个人主页书架" if is_collected else "装订到书架"
+        )
 
     def set_back_tooltip(self, text):
         self.back_button.setToolTip(text)
@@ -271,9 +426,18 @@ class HeroStage(QWidget):
         self.favorite_button.setGeometry(self.width() - 158, 18, 44, 44)
 
         stat_width = min(560, max(390, self.width() - 240))
-        self.stat_panel.setGeometry(self.width() - stat_width - 22, self.hero.height() - 56, stat_width, 92)
-        self.cta_button.setGeometry(24, self.hero.height() - 34, 176, 54)
-        for widget in (self.stat_panel, self.cta_button, self.back_button, self.share_button, self.favorite_button, self.refresh_button):
+        self.stat_panel.setGeometry(
+            self.width() - stat_width - 22, self.hero.height() - 28, stat_width, 60
+        )
+        self.cta_button.setGeometry(24, self.hero.height() - 24, 176, 54)
+        for widget in (
+            self.stat_panel,
+            self.cta_button,
+            self.back_button,
+            self.share_button,
+            self.favorite_button,
+            self.refresh_button,
+        ):
             widget.raise_()
         super().resizeEvent(event)
 
@@ -289,7 +453,13 @@ class HeroStage(QWidget):
     def _shade_text(self, route):
         text = " ".join(
             str(route.get(key) or "")
-            for key in ("route_name", "theme_name", "description", "detail_description", "tips")
+            for key in (
+                "route_name",
+                "theme_name",
+                "description",
+                "detail_description",
+                "tips",
+            )
         )
         shade_words = ("树", "荫", "公园", "湖", "自然", "绿", "梧桐")
         score = 62 + min(4, sum(1 for word in shade_words if word in text)) * 6
@@ -312,7 +482,9 @@ class DetailTabBar(QFrame):
             button = QPushButton(label)
             button.setObjectName("routeDetailTabButton")
             button.setCheckable(True)
-            button.clicked.connect(lambda checked=False, index=index: self.tab_changed.emit(index))
+            button.clicked.connect(
+                lambda checked=False, index=index: self.tab_changed.emit(index)
+            )
             self.group.addButton(button, index)
             layout.addWidget(button)
             if index == 0:
@@ -372,7 +544,11 @@ class MiniRouteMap(QWidget):
 
         points = self._points()
         if len(points) >= 2:
-            painter.setPen(QPen(QColor("#3D4F41"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setPen(
+                QPen(
+                    QColor("#3D4F41"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap
+                )
+            )
             for start, end in zip(points, points[1:]):
                 painter.drawLine(start[1], end[1])
 
@@ -387,17 +563,29 @@ class MiniRouteMap(QWidget):
             font.setPointSize(8)
             font.setBold(active)
             painter.setFont(font)
-            painter.drawText(QRectF(point.x() + 9, point.y() - 13, 92, 24), Qt.AlignmentFlag.AlignVCenter, str(index))
+            painter.drawText(
+                QRectF(point.x() + 9, point.y() - 13, 92, 24),
+                Qt.AlignmentFlag.AlignVCenter,
+                str(index),
+            )
 
         painter.setPen(QColor("#2C251E"))
         title_font = QFont(self.font())
         title_font.setPointSize(13)
         title_font.setBold(True)
         painter.setFont(title_font)
-        painter.drawText(QRectF(18, 14, self.width() - 36, 28), Qt.AlignmentFlag.AlignLeft, "复古漫游地图")
+        painter.drawText(
+            QRectF(18, 14, self.width() - 36, 28),
+            Qt.AlignmentFlag.AlignLeft,
+            "复古漫游地图",
+        )
 
-        active = next((poi for poi in self.pois if poi.get("poi_id") == self.active_poi_id), None)
-        subtitle = active.get("poi_name") if active else "移动到路书节点，地图会亮起脚印"
+        active = next(
+            (poi for poi in self.pois if poi.get("poi_id") == self.active_poi_id), None
+        )
+        subtitle = (
+            active.get("poi_name") if active else "移动到路书节点，地图会亮起脚印"
+        )
         painter.setPen(QColor("#665D52"))
         subtitle_font = QFont(self.font())
         subtitle_font.setPointSize(9)
@@ -405,7 +593,9 @@ class MiniRouteMap(QWidget):
         painter.drawText(
             QRectF(18, self.height() - 44, self.width() - 36, 28),
             Qt.AlignmentFlag.AlignLeft,
-            painter.fontMetrics().elidedText(subtitle, Qt.TextElideMode.ElideRight, self.width() - 42),
+            painter.fontMetrics().elidedText(
+                subtitle, Qt.TextElideMode.ElideRight, self.width() - 42
+            ),
         )
         self._paint_static_error(painter, rect)
 
@@ -471,7 +661,11 @@ class MiniRouteMap(QWidget):
         font = QFont(self.font())
         font.setPointSize(8)
         painter.setFont(font)
-        painter.drawText(box.adjusted(10, 6, -10, -6), Qt.AlignmentFlag.AlignVCenter, self.static_error)
+        painter.drawText(
+            box.adjusted(10, 6, -10, -6),
+            Qt.AlignmentFlag.AlignVCenter,
+            self.static_error,
+        )
 
     def _paint_static_map(self, painter, rect):
         path = QPainterPath()
@@ -518,7 +712,11 @@ class LogbookCard(QFrame):
         meta.setObjectName("routeLogbookMeta")
         meta.setWordWrap(True)
 
-        note = poi.get("note") or poi.get("description") or "这里还没有写下碎念，适合留给下一次路过时补上。"
+        note = (
+            poi.get("note")
+            or poi.get("description")
+            or "这里还没有写下碎念，适合留给下一次路过时补上。"
+        )
         story = QLabel(f"“{note}”")
         story.setObjectName("routeLogbookStory")
         story.setWordWrap(True)
@@ -598,7 +796,9 @@ class LogbookTimeline(QWidget):
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor("#3D4F41"), 2, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap))
+        painter.setPen(
+            QPen(QColor("#3D4F41"), 2, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap)
+        )
         painter.drawLine(11, 28, 11, max(28, self.height() - 36))
 
 
@@ -641,10 +841,17 @@ class LogbookSection(QWidget):
         layout.addWidget(self.map, 1)
 
     def set_route(self, route, pois):
-        self.description.setText(route.get("description") or "发布者还没有写路线简介，先顺着这些地点慢慢看。")
-        detail = route.get("detail_description") or "路书节点里保存着每一段停留的短评，像翻开一本沿街手账。"
+        self.description.setText(
+            route.get("description") or "发布者还没有写路线简介，先顺着这些地点慢慢看。"
+        )
+        detail = (
+            route.get("detail_description")
+            or "路书节点里保存着每一段停留的短评，像翻开一本沿街手账。"
+        )
         self.culture.setText(detail)
-        self.tips.setText(f"漫游提示：{route.get('tips') or '穿舒适的鞋，给每个转角留一点临时起意的时间。'}")
+        self.tips.setText(
+            f"漫游提示：{route.get('tips') or '穿舒适的鞋，给每个转角留一点临时起意的时间。'}"
+        )
         self.timeline.set_pois(pois)
         self.map.set_route(pois)
 
@@ -659,7 +866,9 @@ class LogbookSection(QWidget):
 class StampCommentCard(QFrame):
     def __init__(self, review, index, parent=None):
         super().__init__(parent)
-        self.setObjectName("routeStampCommentCardAlt" if index % 2 else "routeStampCommentCard")
+        self.setObjectName(
+            "routeStampCommentCardAlt" if index % 2 else "routeStampCommentCard"
+        )
 
         name = QLabel(review.get("username", "漫游者"))
         name.setObjectName("routeCommentName")
@@ -774,7 +983,9 @@ class CommentsSection(QWidget):
         self.comment_input.setEnabled(enabled)
 
     def _submit(self):
-        self.review_submitted.emit(self.rating_input.value(), self.comment_input.toPlainText().strip())
+        self.review_submitted.emit(
+            self.rating_input.value(), self.comment_input.toPlainText().strip()
+        )
 
 
 class RouteDetailWidget(RouteDetailPaper):
