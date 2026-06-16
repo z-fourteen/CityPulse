@@ -16,6 +16,7 @@ class RouteRepository:
         order_sql = {
             "hot": "rs.`popularity_score` DESC, r.`create_time` DESC",
             "latest": "r.`create_time` DESC",
+            "updated": "r.`update_time` DESC, r.`create_time` DESC, r.`route_id` DESC",
             "rating": "rs.`avg_rating` DESC, rs.`popularity_score` DESC",
         }.get(sort_by, "rs.`popularity_score` DESC, r.`create_time` DESC")
 

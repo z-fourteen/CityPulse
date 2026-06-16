@@ -30,6 +30,7 @@ CREATE INDEX `idx_route_city_status` ON `Route` (`city_id`, `status`);
 CREATE INDEX `idx_route_theme_status` ON `Route` (`theme_id`, `status`);
 CREATE INDEX `idx_route_creator_status` ON `Route` (`creator_id`, `status`);
 CREATE INDEX `idx_route_create_time` ON `Route` (`create_time`);
+CREATE INDEX `idx_route_update_time` ON `Route` (`update_time`);
 
 CREATE INDEX `idx_poi_city_category` ON `POI` (`city_id`, `category_id`);
 CREATE INDEX `idx_poi_category` ON `POI` (`category_id`);

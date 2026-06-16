@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from citywalk_backend.services.collection_service import CollectionService
+from citywalk_backend.services.route_service import RouteService
 from PyQt6.QtCore import (
     QEasingCurve,
     QPointF,
@@ -32,10 +34,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from citywalk_backend.services.collection_service import CollectionService
-from citywalk_backend.services.route_service import RouteService
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -61,7 +60,9 @@ def _route_nodes(route_id):
 class PaperCanvas(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.texture = QPixmap(str(PROJECT_ROOT / "client" / "resources" / "auth" / "paper_texture.png"))
+        self.texture = QPixmap(
+            str(PROJECT_ROOT / "client" / "resources" / "auth" / "paper_texture.png")
+        )
         self.setObjectName("homePaperCanvas")
 
     def paintEvent(self, event):
@@ -99,7 +100,9 @@ class FilterChip(QToolButton):
         menu.addSeparator()
         for label, data in options:
             action = menu.addAction(label)
-            action.triggered.connect(lambda checked=False, label=label, data=data: self._select(label, data))
+            action.triggered.connect(
+                lambda checked=False, label=label, data=data: self._select(label, data)
+            )
         self.setMenu(menu)
         self._update_text()
 
@@ -147,9 +150,27 @@ class SearchPanel(QFrame):
 
         chips = [
             FilterChip("城市", [("北京", "北京"), ("上海", "上海"), ("杭州", "杭州")]),
-            FilterChip("距离", [("3 km 内", "short"), ("3-6 km", "medium"), ("6 km 以上", "long")]),
-            FilterChip("耗时", [("2 小时内", "quick"), ("半日慢行", "halfday"), ("一日舒展", "fullday")]),
-            FilterChip("主题", [("建筑探索", "建筑探索"), ("红色文化", "红色文化"), ("文艺创意", "文艺创意"), ("美食文化", "美食文化")]),
+            FilterChip(
+                "距离",
+                [("3 km 内", "short"), ("3-6 km", "medium"), ("6 km 以上", "long")],
+            ),
+            FilterChip(
+                "耗时",
+                [
+                    ("2 小时内", "quick"),
+                    ("半日慢行", "halfday"),
+                    ("一日舒展", "fullday"),
+                ],
+            ),
+            FilterChip(
+                "主题",
+                [
+                    ("建筑探索", "建筑探索"),
+                    ("红色文化", "红色文化"),
+                    ("文艺创意", "文艺创意"),
+                    ("美食文化", "美食文化"),
+                ],
+            ),
         ]
         for chip in chips:
             chip.changed.connect(self.filter_changed.emit)
@@ -197,7 +218,11 @@ class RouteCover(QWidget):
                 Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                 Qt.TransformationMode.SmoothTransformation,
             )
-            painter.drawPixmap((self.width() - scaled.width()) // 2, (self.height() - scaled.height()) // 2, scaled)
+            painter.drawPixmap(
+                (self.width() - scaled.width()) // 2,
+                (self.height() - scaled.height()) // 2,
+                scaled,
+            )
         else:
             gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
             gradient.setColorAt(0, QColor("#c8b48d"))
@@ -253,7 +278,9 @@ class RouteFlowWidget(QWidget):
             points = [QPointF(rect.center().x(), y)]
         else:
             usable = max(1, rect.width() - 12)
-            points = [QPointF(rect.left() + i * usable / (count - 1), y) for i in range(count)]
+            points = [
+                QPointF(rect.left() + i * usable / (count - 1), y) for i in range(count)
+            ]
 
         painter.setPen(QPen(color, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         for start, end in zip(points, points[1:]):
@@ -272,10 +299,16 @@ class RouteFlowWidget(QWidget):
             painter.drawEllipse(center, 5.5, 5.5)
             text = self.nodes[index]
             metrics = painter.fontMetrics()
-            clipped = metrics.elidedText(text, Qt.TextElideMode.ElideRight, max(52, rect.width() // count + 8))
+            clipped = metrics.elidedText(
+                text, Qt.TextElideMode.ElideRight, max(52, rect.width() // count + 8)
+            )
             text_rect = QRectF(point.x() - 48, y + 10, 96, 24)
             painter.setPen(color)
-            painter.drawText(text_rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, clipped)
+            painter.drawText(
+                text_rect,
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+                clipped,
+            )
 
 
 class RouteCard(QFrame):
@@ -399,6 +432,7 @@ class HomePage(PaperCanvas):
         self.route_cards = []
         self.filters = {}
         self.search_text = ""
+        self.sort_by = "hot"
         self._build_ui()
         self.refresh()
 
@@ -410,7 +444,7 @@ class HomePage(PaperCanvas):
         greeting = QLabel(f"你好，{self.current_user['username']}")
         greeting.setObjectName("pageEyebrow")
 
-        headline = QLabel("今天，从一条好走的城市路线开始。")
+        headline = QLabel("今天，想去读懂哪条街道的故事？")
         headline.setObjectName("homeHeadline")
         headline.setWordWrap(True)
 
@@ -421,13 +455,32 @@ class HomePage(PaperCanvas):
         top_layout.addWidget(self.search_panel)
 
         title_row = QHBoxLayout()
-        title = QLabel("优质路线信息流")
+        title = QLabel("优质路线")
         title.setObjectName("sectionTitle")
+        self.hot_sort_button = QPushButton("按热度")
+        self.hot_sort_button.setObjectName("homeSortButton")
+        self.hot_sort_button.setCheckable(True)
+        self.hot_sort_button.clicked.connect(lambda: self._set_sort("hot"))
+        self.time_sort_button = QPushButton("按时间")
+        self.time_sort_button.setObjectName("homeSortButton")
+        self.time_sort_button.setCheckable(True)
+        self.time_sort_button.clicked.connect(lambda: self._set_sort("updated"))
+        self._sync_sort_buttons()
+
+        sort_group = QFrame()
+        sort_group.setObjectName("homeSortGroup")
+        sort_layout = QHBoxLayout(sort_group)
+        sort_layout.setContentsMargins(3, 3, 3, 3)
+        sort_layout.setSpacing(3)
+        sort_layout.addWidget(self.hot_sort_button)
+        sort_layout.addWidget(self.time_sort_button)
+
         view_all = QPushButton("进入探索")
         view_all.setObjectName("linkButton")
         view_all.clicked.connect(self.explore_requested.emit)
         title_row.addWidget(title)
         title_row.addStretch()
+        title_row.addWidget(sort_group)
         title_row.addWidget(view_all)
 
         self.grid = QHBoxLayout()
@@ -444,7 +497,9 @@ class HomePage(PaperCanvas):
         feed.setLayout(self.grid)
         feed.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
 
-        self.empty_label = QLabel("暂时没有符合条件的路线。换一个关键词，城市会重新露出线索。")
+        self.empty_label = QLabel(
+            "暂时没有符合条件的路线。换一个关键词，城市会重新露出线索。"
+        )
         self.empty_label.setObjectName("homeEmptyText")
         self.empty_label.setWordWrap(True)
         self.empty_label.hide()
@@ -471,18 +526,37 @@ class HomePage(PaperCanvas):
 
     def refresh(self):
         try:
-            self.routes = self.route_service.list_routes(sort_by="hot")
+            self.routes = self.route_service.list_routes(sort_by=self.sort_by)
         except Exception as exc:
             QMessageBox.warning(self, "首页加载失败", str(exc))
             self.routes = []
         self._apply_filters()
+
+    def _set_sort(self, sort_by):
+        if self.sort_by == sort_by:
+            self._sync_sort_buttons()
+            return
+        self.sort_by = sort_by
+        self._sync_sort_buttons()
+        self.refresh()
+
+    def _sync_sort_buttons(self):
+        if not hasattr(self, "hot_sort_button"):
+            return
+        self.hot_sort_button.setChecked(self.sort_by == "hot")
+        self.time_sort_button.setChecked(self.sort_by == "updated")
 
     def _set_search_text(self, text):
         self.search_text = text.strip().lower()
         self._apply_filters()
 
     def _set_filter(self, title, value):
-        key_map = {"城市": "city", "距离": "distance", "耗时": "duration", "主题": "theme"}
+        key_map = {
+            "城市": "city",
+            "距离": "distance",
+            "耗时": "duration",
+            "主题": "theme",
+        }
         self.filters[key_map[title]] = value
         self._apply_filters()
 

@@ -492,6 +492,32 @@ QToolButton#homeFilterChip:hover {
     color: #2f352b;
 }
 
+QFrame#homeSortGroup {
+    background: rgba(255, 255, 255, 156);
+    border: 1px solid rgba(162, 134, 95, 105);
+    border-radius: 18px;
+}
+
+QPushButton#homeSortButton {
+    background: transparent;
+    border: none;
+    border-radius: 14px;
+    color: #625950;
+    font-size: 13px;
+    font-weight: 800;
+    padding: 7px 13px;
+}
+
+QPushButton#homeSortButton:hover {
+    background: rgba(255, 255, 255, 140);
+    color: #33402b;
+}
+
+QPushButton#homeSortButton:checked {
+    background: #556b43;
+    color: #fffaf3;
+}
+
 QMenu {
     background: #fffaf1;
     border: 1px solid #d8c6ad;

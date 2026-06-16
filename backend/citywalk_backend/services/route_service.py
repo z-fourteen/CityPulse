@@ -12,8 +12,8 @@ class RouteService:
         self.review_repository = review_repository or ReviewRepository()
 
     def list_routes(self, city_id=None, theme_id=None, sort_by="hot"):
-        if sort_by not in {"hot", "latest", "rating"}:
-            raise ValueError("sort_by must be one of: hot, latest, rating.")
+        if sort_by not in {"hot", "latest", "updated", "rating"}:
+            raise ValueError("sort_by must be one of: hot, latest, updated, rating.")
         return self.route_repository.list_published(city_id=city_id, theme_id=theme_id, sort_by=sort_by)
 
     def list_created_routes(self, user_id, published_only=False):
