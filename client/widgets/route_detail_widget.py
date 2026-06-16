@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QUrl, pyqtSignal
+from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import (
     QColor,
     QFont,
@@ -497,6 +497,8 @@ class DetailTabBar(QFrame):
 
 
 class MiniRouteMap(QWidget):
+    ANIM_DURATION = 20  # frames (~330ms at 60fps)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("routeDetailMiniMap")
@@ -508,95 +510,127 @@ class MiniRouteMap(QWidget):
         self._network = QNetworkAccessManager(self)
         self.setMinimumHeight(300)
 
+        # Animation state
+        self._anim_timer = QTimer(self)
+        self._anim_timer.setInterval(16)  # ~60fps
+        self._anim_timer.timeout.connect(self._anim_tick)
+        self._anim_frame = 0
+        self._anim_prev_id = None
+
     def set_route(self, pois):
+        self._anim_timer.stop()
+        self._anim_frame = 0
         self.pois = pois or []
         self.active_poi_id = self.pois[0]["poi_id"] if self.pois else None
+        self._anim_prev_id = self.active_poi_id
         self.static_pixmap = QPixmap()
         self.static_error = ""
         self._load_static_map()
         self.update()
 
     def focus_poi(self, poi_id):
+        if poi_id == self.active_poi_id:
+            return
+        self._anim_prev_id = self.active_poi_id
         self.active_poi_id = poi_id
+        self._anim_frame = 0
+        self._anim_timer.start()
+
+    def _anim_tick(self):
+        self._anim_frame += 1
+        if self._anim_frame >= self.ANIM_DURATION:
+            self._anim_timer.stop()
+            self._anim_frame = self.ANIM_DURATION
         self.update()
+
+    def _anim_progress(self):
+        """Return easing value in [0, 1]."""
+        if not self._anim_timer.isActive():
+            return 1.0
+        t = self._anim_frame / self.ANIM_DURATION
+        # Smooth-step easing: t²(3-2t)
+        return t * t * (3 - 2 * t)
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+
+        # Always draw background — static-map mode draws map underneath + points on top
         if not self.static_pixmap.isNull():
             self._paint_static_map(painter, rect)
-            return
 
-        gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        gradient.setColorAt(0, QColor("#fff6df"))
-        gradient.setColorAt(0.55, QColor("#dbc49a"))
-        gradient.setColorAt(1, QColor("#c6a372"))
-        painter.setBrush(gradient)
-        painter.setPen(QPen(QColor(154, 117, 71, 112), 1))
-        painter.drawRoundedRect(rect, 8, 8)
+        # ── Hand-drawn decorative background (only when no static map) ──
+        if self.static_pixmap.isNull():
+            gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            gradient.setColorAt(0, QColor("#fff6df"))
+            gradient.setColorAt(0.55, QColor("#dbc49a"))
+            gradient.setColorAt(1, QColor("#c6a372"))
+            painter.setBrush(gradient)
+            painter.setPen(QPen(QColor(154, 117, 71, 112), 1))
+            painter.drawRoundedRect(rect, 8, 8)
 
-        painter.setPen(QPen(QColor(87, 71, 51, 44), 1, Qt.PenStyle.DashLine))
-        for y in range(42, self.height(), 52):
-            painter.drawLine(24, y, self.width() - 24, y + 22)
-        for x in range(44, self.width(), 72):
-            painter.drawLine(x, 22, x - 18, self.height() - 24)
+            painter.setPen(QPen(QColor(87, 71, 51, 44), 1, Qt.PenStyle.DashLine))
+            for y in range(42, self.height(), 52):
+                painter.drawLine(24, y, self.width() - 24, y + 22)
+            for x in range(44, self.width(), 72):
+                painter.drawLine(x, 22, x - 18, self.height() - 24)
 
-        points = self._points()
-        if len(points) >= 2:
-            painter.setPen(
-                QPen(
-                    QColor("#3D4F41"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap
-                )
-            )
-            for start, end in zip(points, points[1:]):
-                painter.drawLine(start[1], end[1])
+        # ── POI markers (handles both static-map and hand-drawn modes) ──
+        self._paint_poi_markers(painter)
 
-        for index, (poi, point) in enumerate(points, start=1):
-            active = poi.get("poi_id") == self.active_poi_id
-            painter.setBrush(QColor("#3D4F41") if active else QColor("#8A5F35"))
-            painter.setPen(QPen(QColor("#fff9ec"), 2 if active else 1.2))
-            radius = 9 if active else 6
-            painter.drawEllipse(point, radius, radius)
-            painter.setPen(QColor("#2C251E"))
-            font = QFont(self.font())
-            font.setPointSize(8)
-            font.setBold(active)
-            painter.setFont(font)
-            painter.drawText(
-                QRectF(point.x() + 9, point.y() - 13, 92, 24),
-                Qt.AlignmentFlag.AlignVCenter,
-                str(index),
-            )
-
-        painter.setPen(QColor("#2C251E"))
-        title_font = QFont(self.font())
-        title_font.setPointSize(13)
-        title_font.setBold(True)
-        painter.setFont(title_font)
-        painter.drawText(
-            QRectF(18, 14, self.width() - 36, 28),
-            Qt.AlignmentFlag.AlignLeft,
-            "复古漫游地图",
-        )
-
+        # ── Animated subtitle ──
+        progress = self._anim_progress()
         active = next(
             (poi for poi in self.pois if poi.get("poi_id") == self.active_poi_id), None
         )
-        subtitle = (
+        new_subtitle = (
             active.get("poi_name") if active else "移动到路书节点，地图会亮起脚印"
         )
+        prev_active = next(
+            (poi for poi in self.pois if poi.get("poi_id") == self._anim_prev_id), None
+        )
+        old_subtitle = (
+            prev_active.get("poi_name")
+            if prev_active and progress < 1
+            else None
+        )
+
         painter.setPen(QColor("#665D52"))
         subtitle_font = QFont(self.font())
         subtitle_font.setPointSize(9)
         painter.setFont(subtitle_font)
-        painter.drawText(
-            QRectF(18, self.height() - 44, self.width() - 36, 28),
-            Qt.AlignmentFlag.AlignLeft,
-            painter.fontMetrics().elidedText(
-                subtitle, Qt.TextElideMode.ElideRight, self.width() - 42
-            ),
-        )
+
+        if old_subtitle and progress < 1:
+            # Fade out old
+            painter.setOpacity(1 - progress)
+            painter.drawText(
+                QRectF(18, self.height() - 44, self.width() - 36, 28),
+                Qt.AlignmentFlag.AlignLeft,
+                painter.fontMetrics().elidedText(
+                    old_subtitle, Qt.TextElideMode.ElideRight, self.width() - 42
+                ),
+            )
+            # Fade in new
+            painter.setOpacity(progress)
+            painter.drawText(
+                QRectF(18, self.height() - 44, self.width() - 36, 28),
+                Qt.AlignmentFlag.AlignLeft,
+                painter.fontMetrics().elidedText(
+                    new_subtitle, Qt.TextElideMode.ElideRight, self.width() - 42
+                ),
+            )
+            painter.setOpacity(1)
+        else:
+            painter.setOpacity(1)
+            painter.drawText(
+                QRectF(18, self.height() - 44, self.width() - 36, 28),
+                Qt.AlignmentFlag.AlignLeft,
+                painter.fontMetrics().elidedText(
+                    new_subtitle, Qt.TextElideMode.ElideRight, self.width() - 42
+                ),
+            )
+
         self._paint_static_error(painter, rect)
 
     def _points(self):

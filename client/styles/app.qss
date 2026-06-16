@@ -1125,19 +1125,26 @@ QPushButton#homeSortButton:checked {
 QMenu {
     background: #fffaf1;
     border: 1px solid #d8c6ad;
-    border-radius: 8px;
+    border-radius: 10px;
     padding: 6px;
 }
 
 QMenu::item {
     color: #2f2a24;
-    padding: 7px 24px 7px 12px;
-    border-radius: 5px;
+    padding: 8px 28px 8px 12px;
+    border-radius: 6px;
+    background: transparent;
 }
 
 QMenu::item:selected {
     background: #f2e4cf;
     color: #71320d;
+}
+
+QMenu::separator {
+    height: 1px;
+    background: #e3d4be;
+    margin: 5px 8px;
 }
 
 QFrame#homeRouteCard {
@@ -1502,15 +1509,45 @@ QListWidget, QTableWidget, QTextEdit {
 
 QLineEdit, QComboBox, QDoubleSpinBox {
     background: rgba(255, 255, 255, 232);
-    border: 1px solid #c1c5bf;
+    border: 1px solid #ded1bf;
     border-radius: 18px;
     padding: 13px 16px;
+    color: #2f2a24;
     selection-background-color: #d9b37b;
 }
 
 QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {
     border: 2px solid #944717;
     background: #ffffff;
+}
+
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 32px;
+    border: none;
+    border-top-right-radius: 18px;
+    border-bottom-right-radius: 18px;
+    background: transparent;
+}
+
+QComboBox QAbstractItemView {
+    background: #fffaf1;
+    border: 1px solid #d8c6ad;
+    border-radius: 8px;
+    padding: 6px;
+    outline: none;
+    color: #2f2a24;
+}
+
+QComboBox QAbstractItemView::item {
+    padding: 7px 24px 7px 12px;
+    border-radius: 5px;
+}
+
+QComboBox QAbstractItemView::item:selected {
+    background: #f2e4cf;
+    color: #71320d;
 }
 
 QLineEdit#authInput {

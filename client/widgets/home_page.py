@@ -4,7 +4,6 @@ from citywalk_backend.services.city_service import CityService
 from citywalk_backend.services.collection_service import CollectionService
 from citywalk_backend.services.route_service import RouteService
 from citywalk_backend.services.theme_service import ThemeService
-from client.filter_presets import DISTANCE_FILTERS, DURATION_FILTERS
 from PyQt6.QtCore import (
     QEasingCurve,
     QPointF,
@@ -34,37 +33,14 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
-    QWidgetAction,
     QWidget,
+    QWidgetAction,
 )
 
+from client.filter_presets import DISTANCE_FILTERS, DURATION_FILTERS
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-MENU_STYLE = """
-QMenu#homeFilterMenu {
-    background: #fffaf1;
-    border: 1px solid #d8c6ad;
-    border-radius: 10px;
-    padding: 6px;
-}
-QMenu#homeFilterMenu::item {
-    color: #2f2a24;
-    padding: 8px 28px 8px 12px;
-    border-radius: 6px;
-    background: transparent;
-}
-QMenu#homeFilterMenu::item:selected {
-    background: #f2e4cf;
-    color: #71320d;
-}
-QMenu#homeFilterMenu::separator {
-    height: 1px;
-    background: #e3d4be;
-    margin: 5px 8px;
-}
-"""
 
 
 def _asset_path(raw_path):
@@ -114,7 +90,6 @@ class FilterChip(QToolButton):
 
         menu = QMenu(self)
         menu.setObjectName("homeFilterMenu")
-        menu.setStyleSheet(MENU_STYLE)
         clear_action = menu.addAction(f"全部{title}")
         clear_action.triggered.connect(lambda: self._select(None, None))
         menu.addSeparator()
@@ -138,7 +113,9 @@ class FilterChip(QToolButton):
 
 
 def _city_names(cities):
-    return [city["city_name"] if isinstance(city, dict) else str(city) for city in cities]
+    return [
+        city["city_name"] if isinstance(city, dict) else str(city) for city in cities
+    ]
 
 
 def _group_cities_by_initial(cities):
@@ -167,8 +144,12 @@ class CityPickerPanel(QWidget):
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(12)
 
-        self._add_section(layout, "常用城市", _city_names(common_cities), empty_text="暂无")
-        self._add_section(layout, "热门城市", _city_names(hot_cities), empty_text="暂无")
+        self._add_section(
+            layout, "常用城市", _city_names(common_cities), empty_text="暂无"
+        )
+        self._add_section(
+            layout, "热门城市", _city_names(hot_cities), empty_text="暂无"
+        )
         self._add_all_cities(layout, all_cities)
 
     def _add_section(self, parent_layout, title, cities, empty_text=None):
@@ -255,7 +236,6 @@ class CityFilterChip(QToolButton):
 
         self.menu = QMenu(self)
         self.menu.setObjectName("homeFilterMenu")
-        self.menu.setStyleSheet(MENU_STYLE)
 
         clear_action = self.menu.addAction("全部城市")
         clear_action.triggered.connect(lambda: self._select(None))
@@ -326,11 +306,17 @@ class SearchPanel(QFrame):
             CityFilterChip(common_cities or [], hot_cities or [], all_cities or []),
             FilterChip(
                 "距离",
-                [(label, key) for label, key, _min_value, _max_value in DISTANCE_FILTERS],
+                [
+                    (label, key)
+                    for label, key, _min_value, _max_value in DISTANCE_FILTERS
+                ],
             ),
             FilterChip(
                 "耗时",
-                [(label, key) for label, key, _min_value, _max_value in DURATION_FILTERS],
+                [
+                    (label, key)
+                    for label, key, _min_value, _max_value in DURATION_FILTERS
+                ],
             ),
             FilterChip(
                 "主题",
@@ -692,7 +678,7 @@ class HomePage(PaperCanvas):
         content_layout.addLayout(title_row)
         content_layout.addWidget(feed)
         content_layout.addWidget(self.empty_label)
-        content_layout.addSpacing(76)
+        content_layout.addSpacing(54)
         content_layout.addStretch()
 
         scroll = QScrollArea()
@@ -712,17 +698,17 @@ class HomePage(PaperCanvas):
     def _build_create_prompt(self):
         create_prompt = QFrame()
         create_prompt.setObjectName("homeCreatePrompt")
-        create_prompt.setFixedHeight(62)
+        create_prompt.setFixedHeight(46)
 
         shadow = QGraphicsDropShadowEffect(create_prompt)
-        shadow.setBlurRadius(24)
-        shadow.setOffset(0, 8)
-        shadow.setColor(QColor(151, 101, 45, 42))
+        shadow.setBlurRadius(16)
+        shadow.setOffset(0, 5)
+        shadow.setColor(QColor(151, 101, 45, 28))
         create_prompt.setGraphicsEffect(shadow)
 
-        left_text = QLabel("有一条路线想分享？")
+        left_text = QLabel("想分享路线？")
         left_text.setObjectName("homeCreatePromptSideText")
-        right_text = QLabel("从几个地点开始，串成城市漫游")
+        right_text = QLabel("记录你的城市漫游")
         right_text.setObjectName("homeCreatePromptSideText")
 
         publish_button = QPushButton("发布路线")
@@ -730,10 +716,12 @@ class HomePage(PaperCanvas):
         publish_button.clicked.connect(self.publish_requested.emit)
 
         create_layout = QHBoxLayout(create_prompt)
-        create_layout.setContentsMargins(18, 9, 18, 9)
-        create_layout.setSpacing(16)
+        create_layout.setContentsMargins(14, 6, 14, 6)
+        create_layout.setSpacing(12)
         create_layout.addWidget(left_text, 1, alignment=Qt.AlignmentFlag.AlignRight)
-        create_layout.addWidget(publish_button, 0, alignment=Qt.AlignmentFlag.AlignCenter)
+        create_layout.addWidget(
+            publish_button, 0, alignment=Qt.AlignmentFlag.AlignCenter
+        )
         create_layout.addWidget(right_text, 1, alignment=Qt.AlignmentFlag.AlignLeft)
         return create_prompt
 
@@ -741,7 +729,7 @@ class HomePage(PaperCanvas):
         super().resizeEvent(event)
         if not hasattr(self, "create_prompt"):
             return
-        width = min(760, max(520, self.width() - 48))
+        width = min(560, max(420, self.width() - 80))
         height = self.create_prompt.height()
         x = (self.width() - width) // 2
         y = self.height() - height - 6
@@ -847,7 +835,9 @@ class HomePage(PaperCanvas):
             minutes = int(route.get("estimated_duration") or 0)
         except (TypeError, ValueError):
             minutes = 0
-        if duration and not self._in_configured_range(minutes, duration, DURATION_FILTERS):
+        if duration and not self._in_configured_range(
+            minutes, duration, DURATION_FILTERS
+        ):
             return False
 
         return True
@@ -870,7 +860,9 @@ class HomePage(PaperCanvas):
 
         for index, route in enumerate(self.filtered_routes):
             tag = self._route_tag(route)
-            nodes = self.route_nodes.get(route["route_id"]) or [route.get("city_name", "城市")]
+            nodes = self.route_nodes.get(route["route_id"]) or [
+                route.get("city_name", "城市")
+            ]
             card = RouteCard(route, tag, nodes)
             card.clicked.connect(self.route_selected.emit)
             self.route_cards.append(card)
