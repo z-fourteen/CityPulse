@@ -513,13 +513,16 @@ class CollectionsShelf(QWidget):
     route_selected = pyqtSignal(int)
     stats_changed = pyqtSignal(int, int, int)
 
-    def __init__(self, current_user, parent=None):
+    def __init__(self, current_user, parent=None, auto_load=True):
         super().__init__(parent)
         self.current_user = current_user
         self.collection_service = CollectionService()
         self.route_service = RouteService()
+        self._loaded = False
+        self._dirty = False
         self._build_ui()
-        self.refresh()
+        if auto_load:
+            self.ensure_loaded()
 
     def _build_ui(self):
         title = QLabel("路线收藏")
@@ -580,6 +583,16 @@ class CollectionsShelf(QWidget):
 
         self.empty_label.setVisible(not collections)
         self.stats_changed.emit(len([city for city in cities if city]), round(total_minutes / 60), poi_count)
+        self._loaded = True
+        self._dirty = False
+
+    def ensure_loaded(self, force=False):
+        if self._loaded and not self._dirty and not force:
+            return
+        self.refresh()
+
+    def mark_dirty(self):
+        self._dirty = True
 
     def _clear_grid(self):
         while self.grid.count():
@@ -842,13 +855,16 @@ class FootprintsPage(QWidget):
     route_selected = pyqtSignal(int)
     stats_changed = pyqtSignal(int, int, int)
 
-    def __init__(self, current_user, parent=None):
+    def __init__(self, current_user, parent=None, auto_load=True):
         super().__init__(parent)
         self.current_user = current_user
         self.route_service = RouteService()
         self.routes = []
+        self._loaded = False
+        self._dirty = False
         self._build_ui()
-        self.refresh()
+        if auto_load:
+            self.ensure_loaded()
 
     def _build_ui(self):
         title = QLabel("漫游足迹")
@@ -934,6 +950,16 @@ class FootprintsPage(QWidget):
         self.map.set_routes(self.routes)
         self._render_timeline()
         self.stats_changed.emit(len([city for city in cities if city]), round(total_minutes / 60), poi_count)
+        self._loaded = True
+        self._dirty = False
+
+    def ensure_loaded(self, force=False):
+        if self._loaded and not self._dirty and not force:
+            return
+        self.refresh()
+
+    def mark_dirty(self):
+        self._dirty = True
 
     def _render_timeline(self):
         while self.timeline_layout.count():
@@ -963,13 +989,16 @@ class FootprintsPage(QWidget):
 class ProfilePage(ProfilePaperCanvas):
     route_selected = pyqtSignal(int)
 
-    def __init__(self, current_user, parent=None):
+    def __init__(self, current_user, parent=None, auto_load=True):
         super().__init__(parent)
         self.current_user = current_user
         self.auth_service = AuthService()
         self.collection_stats = (0, 0, 0)
         self.footprint_stats = (0, 0, 0)
+        self._loaded = False
         self._build_ui()
+        if auto_load:
+            self.ensure_loaded()
 
     def _build_ui(self):
         self.header = ProfileHeader(self.current_user)
@@ -978,11 +1007,11 @@ class ProfilePage(ProfilePaperCanvas):
         self.tab_bar = ProfileTabBar()
         self.tab_bar.tab_changed.connect(self._set_tab)
 
-        self.collections = CollectionsShelf(self.current_user)
+        self.collections = CollectionsShelf(self.current_user, auto_load=False)
         self.collections.route_selected.connect(self.route_selected.emit)
         self.collections.stats_changed.connect(self._set_collection_stats)
 
-        self.footprints = FootprintsPage(self.current_user)
+        self.footprints = FootprintsPage(self.current_user, auto_load=False)
         self.footprints.route_selected.connect(self.route_selected.emit)
         self.footprints.stats_changed.connect(self._set_footprint_stats)
 
@@ -1012,6 +1041,26 @@ class ProfilePage(ProfilePaperCanvas):
 
     def _set_tab(self, index):
         self.stack.setCurrentIndex(index)
+        if index == 0:
+            self.collections.ensure_loaded()
+        elif index == 1:
+            self.footprints.ensure_loaded()
+
+    def ensure_loaded(self, force=False):
+        if self._loaded and not force:
+            return
+        current_index = self.stack.currentIndex()
+        if current_index == 0:
+            self.collections.ensure_loaded(force=force)
+        else:
+            self.footprints.ensure_loaded(force=force)
+        self._loaded = True
+
+    def mark_collections_dirty(self):
+        self.collections.mark_dirty()
+
+    def mark_footprints_dirty(self):
+        self.footprints.mark_dirty()
 
     def _set_collection_stats(self, cities, hours, pois):
         self.collection_stats = (cities, hours, pois)

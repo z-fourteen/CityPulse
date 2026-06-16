@@ -1,9 +1,5 @@
 from pathlib import Path
 
-from citywalk_backend.services.city_service import CityService
-from citywalk_backend.services.collection_service import CollectionService
-from citywalk_backend.services.route_service import RouteService
-from citywalk_backend.services.theme_service import ThemeService
 from PyQt6.QtCore import (
     QEasingCurve,
     QPointF,
@@ -38,6 +34,7 @@ from PyQt6.QtWidgets import (
     QWidgetAction,
 )
 
+from client.api import get_api_client, unwrap_data
 from client.filter_presets import DISTANCE_FILTERS, DURATION_FILTERS
 from client.widgets.menu_utils import polish_menu_popup
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
@@ -282,6 +279,10 @@ class SearchPanel(QFrame):
     ):
         super().__init__(parent)
         self.setObjectName("homeSearchPanel")
+        self.common_cities = list(common_cities or [])
+        self.hot_cities = list(hot_cities or [])
+        self.all_cities = list(all_cities or [])
+        self.themes = list(themes or [])
 
         icon = QLabel("⌕")
         icon.setObjectName("homeSearchIcon")
@@ -302,12 +303,42 @@ class SearchPanel(QFrame):
         search_layout.addWidget(self.search_input)
 
         chip_row = QWidget()
-        chip_layout = QHBoxLayout(chip_row)
-        chip_layout.setContentsMargins(0, 0, 0, 0)
-        chip_layout.setSpacing(10)
+        self.chip_layout = QHBoxLayout(chip_row)
+        self.chip_layout.setContentsMargins(0, 0, 0, 0)
+        self.chip_layout.setSpacing(10)
+
+        scroll = QScrollArea()
+        scroll.setObjectName("homeChipScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setFixedHeight(48)
+        scroll.setWidget(chip_row)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+        layout.addWidget(search_box)
+        layout.addWidget(scroll)
+        self._rebuild_chips()
+
+    def update_options(self, common_cities=None, hot_cities=None, all_cities=None, themes=None):
+        self.common_cities = list(common_cities or [])
+        self.hot_cities = list(hot_cities or [])
+        self.all_cities = list(all_cities or [])
+        self.themes = list(themes or [])
+        self._rebuild_chips()
+
+    def _rebuild_chips(self):
+        while self.chip_layout.count():
+            item = self.chip_layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
 
         chips = [
-            CityFilterChip(common_cities or [], hot_cities or [], all_cities or []),
+            CityFilterChip(self.common_cities, self.hot_cities, self.all_cities),
             FilterChip(
                 "距离",
                 [
@@ -326,30 +357,15 @@ class SearchPanel(QFrame):
                 "主题",
                 [
                     (theme["theme_name"], theme["theme_name"])
-                    for theme in (themes or [])
+                    for theme in self.themes
                     if theme.get("theme_name")
                 ],
             ),
         ]
         for chip in chips:
             chip.changed.connect(self.filter_changed.emit)
-            chip_layout.addWidget(chip)
-        chip_layout.addStretch()
-
-        scroll = QScrollArea()
-        scroll.setObjectName("homeChipScroll")
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setFixedHeight(48)
-        scroll.setWidget(chip_row)
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
-        layout.addWidget(search_box)
-        layout.addWidget(scroll)
+            self.chip_layout.addWidget(chip)
+        self.chip_layout.addStretch()
 
 
 class RouteCover(QWidget):
@@ -585,10 +601,7 @@ class HomePage(PaperCanvas):
     def __init__(self, current_user, parent=None, auto_load=True):
         super().__init__(parent)
         self.current_user = current_user
-        self.city_service = CityService()
-        self.route_service = RouteService()
-        self.theme_service = ThemeService()
-        self.collection_service = CollectionService()
+        self.api_client = get_api_client()
         self.routes = []
         self.filtered_routes = []
         self.route_nodes = {}
@@ -607,8 +620,6 @@ class HomePage(PaperCanvas):
         self.all_cities = []
         self.themes = []
         self._loaded = False
-        self._load_city_options()
-        self._load_theme_options()
         self._build_ui()
         if auto_load:
             self.ensure_loaded()
@@ -682,6 +693,10 @@ class HomePage(PaperCanvas):
         self.empty_label.setWordWrap(True)
         self.empty_label.hide()
 
+        self.loading_label = QLabel("正在准备首页内容...")
+        self.loading_label.setObjectName("homeEmptyText")
+        self.loading_label.setWordWrap(True)
+
         content = QWidget()
         content_layout = QVBoxLayout(content)
         content_layout.setContentsMargins(34, 28, 34, 34)
@@ -689,6 +704,7 @@ class HomePage(PaperCanvas):
         content_layout.addLayout(top_layout)
         content_layout.addLayout(title_row)
         content_layout.addWidget(feed)
+        content_layout.addWidget(self.loading_label)
         content_layout.addWidget(self.empty_label)
         content_layout.addSpacing(54)
         content_layout.addStretch()
@@ -750,18 +766,40 @@ class HomePage(PaperCanvas):
 
     def refresh(self):
         try:
-            self.routes = self.route_service.list_routes(
-                sort_by=self.sort_by,
-                limit=self.page_size,
-                offset=0,
+            data = unwrap_data(
+                self.api_client.get_home_bootstrap(
+                    {
+                        "user_id": self.current_user.get("user_id"),
+                        "sort_by": self.sort_by,
+                        "limit": self.page_size,
+                        "offset": 0,
+                        "hot_city_limit": 12,
+                    }
+                )
             )
-            route_ids = [route["route_id"] for route in self.routes]
-            self.route_nodes = self.route_service.list_route_poi_summaries(route_ids)
+            self.routes = list(data.get("routes") or [])
+            self.route_nodes = data.get("route_poi_summaries") or {}
+            self.common_cities = list(data.get("common_cities") or [])
+            self.hot_cities = list(data.get("hot_cities") or [])
+            self.all_cities = list(data.get("all_cities") or [])
+            self.themes = list(data.get("themes") or [])
+            self.search_panel.update_options(
+                common_cities=self.common_cities,
+                hot_cities=self.hot_cities,
+                all_cities=self.all_cities,
+                themes=self.themes,
+            )
         except Exception as exc:
             QMessageBox.warning(self, "首页加载失败", str(exc))
             self.routes = []
             self.route_nodes = {}
+            self.common_cities = []
+            self.hot_cities = []
+            self.all_cities = []
+            self.themes = []
+            self.search_panel.update_options()
         self._apply_filters()
+        self.loading_label.hide()
         self._loaded = True
 
     def ensure_loaded(self, force=False):
@@ -782,24 +820,6 @@ class HomePage(PaperCanvas):
             return
         self.hot_sort_button.setChecked(self.sort_by == "hot")
         self.time_sort_button.setChecked(self.sort_by == "updated")
-
-    def _load_city_options(self):
-        try:
-            self.common_cities = self.city_service.list_user_published_cities(
-                self.current_user.get("user_id")
-            )
-            self.hot_cities = self.city_service.list_hot_cities(limit=12)
-            self.all_cities = self.city_service.list_all_cities()
-        except Exception:
-            self.common_cities = []
-            self.hot_cities = []
-            self.all_cities = []
-
-    def _load_theme_options(self):
-        try:
-            self.themes = self.theme_service.list_themes()
-        except Exception:
-            self.themes = []
 
     def _set_search_text(self, text):
         self.search_text = text.strip().lower()

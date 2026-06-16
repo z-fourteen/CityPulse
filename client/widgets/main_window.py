@@ -77,8 +77,9 @@ class MainWindow(QMainWindow):
         return page
 
     def _bootstrap_initial_pages(self):
-        self._ensure_home_page()
-        self.switch_page(self.home_index)
+        self._ensure_home_page(load=False)
+        self.stack.setCurrentIndex(self.home_index)
+        QTimer.singleShot(0, self._load_visible_home_page)
 
     def _bind_shortcuts(self):
         reload_style_action = QAction("Reload Style", self)
@@ -132,8 +133,12 @@ class MainWindow(QMainWindow):
 
     def _route_submitted(self, route_id):
         self._ensure_profile_page()
-        self.profile_page.footprints.refresh()
+        self.profile_page.mark_footprints_dirty()
         self.statusBar().showMessage(f"路线 #{route_id} 已提交审核", 2400)
+
+    def _load_visible_home_page(self):
+        if self.home_page is not None:
+            self.home_page.ensure_loaded()
 
     def _ensure_page(self, index):
         if index == self.home_index:
@@ -153,9 +158,10 @@ class MainWindow(QMainWindow):
         placeholder.deleteLater()
         self.stack.insertWidget(index, widget)
 
-    def _ensure_home_page(self):
+    def _ensure_home_page(self, load=True):
         if self.home_page is not None:
-            self.home_page.ensure_loaded()
+            if load:
+                self.home_page.ensure_loaded()
             return
         self.home_page = HomePage(self.current_user, auto_load=False)
         self.home_page.explore_requested.connect(self.open_explore)
@@ -164,7 +170,8 @@ class MainWindow(QMainWindow):
             lambda route_id: self.open_route(route_id, return_target="home")
         )
         self._replace_page(self.home_index, self.home_page)
-        self.home_page.ensure_loaded()
+        if load:
+            self.home_page.ensure_loaded()
 
     def _ensure_explore_page(self):
         if self.route_list_widget is not None:

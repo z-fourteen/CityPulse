@@ -346,6 +346,7 @@ class ExplorePage(QWidget):
         self.is_collected = False
         self.return_target = "map"
         self._loaded = False
+        self._map_dirty = False
         self._build_ui()
         if auto_load:
             self.ensure_loaded()
@@ -576,7 +577,9 @@ class ExplorePage(QWidget):
         if self.current_route_id is None:
             return
         self._load_route_detail_into_panel(self.current_route_id)
-        self.refresh()
+        if self._map_dirty:
+            self.refresh()
+            self._map_dirty = False
 
     def _load_route_reviews_into_panel(self, route_id):
         try:
@@ -600,6 +603,7 @@ class ExplorePage(QWidget):
             else:
                 self.collection_service.collect_route(self.current_user["user_id"], self.current_route_id)
                 QMessageBox.information(self, "收藏", "已收藏这条路线。")
+            self._map_dirty = True
             self._refresh_current_route()
         except Exception as exc:
             QMessageBox.critical(self, "收藏失败", str(exc))
