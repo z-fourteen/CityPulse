@@ -24,6 +24,7 @@ class AuthService:
         return {
             "user_id": user["user_id"],
             "username": user["username"],
+            "avatar_url": user.get("avatar_url"),
             "role": user["role"],
         }
 
@@ -53,6 +54,7 @@ class AuthService:
         return {
             "user_id": user_id,
             "username": username,
+            "avatar_url": None,
             "role": "user",
         }
 

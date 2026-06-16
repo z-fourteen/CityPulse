@@ -103,15 +103,35 @@ class ProfilePaperCanvas(QWidget):
 
 
 class AvatarBadge(QWidget):
-    def __init__(self, username, parent=None):
+    def __init__(self, username, avatar_url=None, parent=None):
         super().__init__(parent)
         self.username = username or "U"
+        self.avatar_pixmap = QPixmap()
+        image_path = _asset_path(avatar_url)
+        if image_path:
+            self.avatar_pixmap = QPixmap(str(image_path))
         self.setFixedSize(94, 94)
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(2, 2, -2, -2)
+
+        if not self.avatar_pixmap.isNull():
+            path = QPainterPath()
+            path.addRoundedRect(rect, 22, 22)
+            painter.setClipPath(path)
+            scaled = self.avatar_pixmap.scaled(
+                self.size(),
+                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            painter.drawPixmap((self.width() - scaled.width()) // 2, (self.height() - scaled.height()) // 2, scaled)
+            painter.setClipping(False)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor("#D6C5AA"), 1.2))
+            painter.drawRoundedRect(rect, 22, 22)
+            return
 
         shadow = QLinearGradient(rect.topLeft(), rect.bottomRight())
         shadow.setColorAt(0, QColor("#F8EAD2"))
@@ -158,7 +178,10 @@ class ProfileHeader(QWidget):
         self._build_ui()
 
     def _build_ui(self):
-        avatar = AvatarBadge(self.current_user.get("username", "U"))
+        avatar = AvatarBadge(
+            self.current_user.get("username", "U"),
+            self.current_user.get("avatar_url"),
+        )
 
         eyebrow = QLabel("我的")
         eyebrow.setObjectName("pageEyebrow")

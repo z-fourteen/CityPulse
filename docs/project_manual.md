@@ -138,11 +138,12 @@ CITYWALK 城市文化探索与路线信息管理系统是一个面向城市文�
 | username      | VARCHAR(50)                     | 用户名（唯一）       |
 | password      | VARCHAR(255)                    | 登录密码（加密存储） |
 | phone_number  | VARCHAR(100)                    | 手机号（唯一）       |
+| avatar_url    | VARCHAR(255)                    | 用户头像路径/URL     |
 | role          | ENUM('user', 'editor', 'admin') | 用户角色             |
 | register_time | TIMESTAMP                       | 注册时间             |
 | last_login    | TIMESTAMP                       | 最后登录时间         |
 
-**说明**：精简版本，去掉了与核心无关的字段。
+**说明**：用户头像采用外置存储，User表仅保存 `avatar_url`。本地资源建议统一放在 `/image/avatars/` 下，例如 `/image/avatars/alice.png`。
 
 ---
 
@@ -494,7 +495,7 @@ GROUP BY p.poi_id;
 
 1. **核心业务表**：`User`、`Route`、`POI`、`Route_POI`、`Review`、`User_Collection` 等表使用 InnoDB 常规存储，保证事务一致性和主外键关系。
 2. **高频日志表**：`Route_View_Log` 属于持续增长的浏览日志表，按 `view_time` 做 RANGE 分区，便于近期浏览统计和历史日志管理。
-3. **图片资源**：路线封面、POI图片、分类图标不以二进制形式存入数据库，而是外置存放在文件目录或对象存储中，数据库仅保存 `cover_image_url`、`image_url`、`icon_path`。
+3. **图片资源**：路线封面、POI图片、用户头像、分类图标不以二进制形式存入数据库，而是外置存放在文件目录或对象存储中，数据库仅保存 `cover_image_url`、`image_url`、`avatar_url`、`icon_path`。本地开发环境约定使用项目根目录下的 `/image/routes/`、`/image/pois/`、`/image/avatars/` 等目录。
 4. **长文本详情**：`Route_Detail`、`POI_Detail` 存放低频访问的长文本内容，列表页只读取主表短字段，详情页再读取详情表。
 
 这种设计可以减少常规列表查询的数据读取量，同时为日志数据扩展和图片资源管理留下空间。

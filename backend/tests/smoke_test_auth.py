@@ -15,6 +15,8 @@ def main():
     alice = auth.login("alice", "citypulse123")
     if alice["username"] != "alice":
         raise AssertionError("alice login failed")
+    if "avatar_url" not in alice:
+        raise AssertionError("alice login should return avatar_url")
 
     assert_raises(ValueError, lambda: auth.login("alice", "wrong-password"), "wrong password")
 
@@ -41,10 +43,14 @@ def main():
         registered = auth.register("auth_test_user", "citypulse123", "13900009999")
         if registered["role"] != "user":
             raise AssertionError("registered user role should be user")
+        if registered["avatar_url"] is not None:
+            raise AssertionError("registered user avatar_url should default to None")
 
         logged_in = auth.login("auth_test_user", "citypulse123")
         if logged_in["username"] != "auth_test_user":
             raise AssertionError("registered user login failed")
+        if "avatar_url" not in logged_in:
+            raise AssertionError("registered user login should return avatar_url")
     finally:
         with connection.cursor() as cursor:
             cursor.execute("DELETE FROM `User` WHERE `username` = %s", ("auth_test_user",))

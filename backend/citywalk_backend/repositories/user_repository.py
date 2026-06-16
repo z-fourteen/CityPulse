@@ -6,7 +6,9 @@ class UserRepository:
 
     def get_by_username(self, username):
         sql = """
-            SELECT `user_id`, `username`, `password`, `phone_number`, `role`, `register_time`, `last_login`
+            SELECT
+                `user_id`, `username`, `password`, `phone_number`, `avatar_url`,
+                `role`, `register_time`, `last_login`
             FROM `User`
             WHERE `username` = %s
         """
