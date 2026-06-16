@@ -606,6 +606,21 @@ QLineEdit#publishSmallInput:focus {
     background: rgba(255, 255, 255, 235);
 }
 
+QSpinBox#publishStayInput {
+    background: rgba(255, 255, 255, 210);
+    border: 1px solid rgba(176, 158, 133, 170);
+    border-radius: 18px;
+    color: #2f2a24;
+    padding: 6px 10px;
+    min-width: 96px;
+}
+
+QSpinBox#publishStayInput:focus,
+QTextEdit#publishDescriptionInput:focus {
+    border: 2px solid #944717;
+    background: rgba(255, 255, 255, 235);
+}
+
 QLineEdit#publishTitleInput {
     background: rgba(255, 255, 255, 225);
     border: 1px solid rgba(176, 158, 133, 170);
@@ -620,6 +635,14 @@ QLineEdit#publishTitleInput:focus,
 QLineEdit#beadNoteInput:focus {
     border: 2px solid #944717;
     background: #fffefa;
+}
+
+QTextEdit#publishDescriptionInput {
+    background: rgba(255, 255, 255, 220);
+    border: 1px solid rgba(176, 158, 133, 170);
+    border-radius: 18px;
+    color: #2f2a24;
+    padding: 10px 12px;
 }
 
 QFrame#publishMetricCard {
@@ -1521,6 +1544,9 @@ QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {
     background: #ffffff;
 }
 
+QComboBox {
+    combobox-popup: 0;
+}
 
 QComboBox QAbstractItemView {
     background: #fffaf1;
@@ -1529,6 +1555,17 @@ QComboBox QAbstractItemView {
     padding: 6px;
     outline: none;
     color: #2f2a24;
+    selection-background-color: #f2e4cf;
+    selection-color: #71320d;
+}
+
+QComboBox QListView {
+    background: #fffaf1;
+    color: #2f2a24;
+}
+
+QComboBox QListView::viewport {
+    background: #fffaf1;
 }
 
 QComboBox QAbstractItemView::item {

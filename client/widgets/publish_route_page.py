@@ -7,6 +7,7 @@ from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import (
     QButtonGroup,
+    QCompleter,
     QDialog,
     QFileDialog,
     QFrame,
@@ -18,8 +19,10 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSpinBox,
     QSlider,
     QStackedLayout,
+    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -36,6 +39,7 @@ from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 COVER_DIR = PROJECT_ROOT / "image" / "routes"
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+WALKING_MINUTES_PER_KM = 25
 
 
 def _haversine_km(a, b):
@@ -51,9 +55,13 @@ def _haversine_km(a, b):
 
 def _format_duration(minutes):
     if minutes <= 0:
-        return "0 h"
-    hours = minutes / 60
-    return f"{hours:.1f} h"
+        return "0 min"
+    hours, remaining = divmod(int(minutes), 60)
+    if hours and remaining:
+        return f"{hours} h {remaining} min"
+    if hours:
+        return f"{hours} h"
+    return f"{remaining} min"
 
 
 class PublishPaperCanvas(QWidget):
@@ -594,6 +602,8 @@ class PublishRoutePage(PublishPaperCanvas):
 
         self.city_combo = QComboBox()
         self.city_combo.setObjectName("publishCityCombo")
+        self.city_combo.setEditable(True)
+        self.city_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         polish_combo_popup(self.city_combo)
         self.city_combo.currentIndexChanged.connect(self._city_changed)
 
@@ -608,10 +618,16 @@ class PublishRoutePage(PublishPaperCanvas):
         metrics.addWidget(self._metric_card("用时", self.duration_label), 0, 1)
 
         self.stay_slider = QSlider(Qt.Orientation.Horizontal)
-        self.stay_slider.setRange(0, 240)
+        self.stay_slider.setRange(0, 480)
         self.stay_slider.setSingleStep(15)
         self.stay_slider.setPageStep(30)
         self.stay_slider.valueChanged.connect(self._update_metrics)
+        self.stay_input = QSpinBox()
+        self.stay_input.setObjectName("publishStayInput")
+        self.stay_input.setRange(0, 480)
+        self.stay_input.setSingleStep(5)
+        self.stay_input.setSuffix(" min")
+        self.stay_input.valueChanged.connect(self._sync_stay_controls_from_input)
         self.stay_label = QLabel("驻留时间 +0 min")
         self.stay_label.setObjectName("publishHintText")
 
@@ -626,6 +642,11 @@ class PublishRoutePage(PublishPaperCanvas):
         self.custom_theme.setObjectName("publishSmallInput")
         self.custom_theme.setPlaceholderText("输入新的主题标签，审核通过后会写入主题库")
         self.custom_theme.setEnabled(False)
+
+        self.description_input = QTextEdit()
+        self.description_input.setObjectName("publishDescriptionInput")
+        self.description_input.setPlaceholderText("写下这条路线的整体描述、适合谁走、为什么值得去。")
+        self.description_input.setMinimumHeight(110)
 
         self.cover = CoverDropZone()
         self.cover.cover_changed.connect(self._set_cover)
@@ -658,8 +679,15 @@ class PublishRoutePage(PublishPaperCanvas):
         right_layout.addWidget(QLabel("路线城市"))
         right_layout.addWidget(self.city_combo)
         right_layout.addLayout(metrics)
-        right_layout.addWidget(self.stay_label)
+        stay_row = QHBoxLayout()
+        stay_row.setContentsMargins(0, 0, 0, 0)
+        stay_row.setSpacing(10)
+        stay_row.addWidget(self.stay_label, 1)
+        stay_row.addWidget(self.stay_input)
+        right_layout.addLayout(stay_row)
         right_layout.addWidget(self.stay_slider)
+        right_layout.addWidget(QLabel("路线整体描述"))
+        right_layout.addWidget(self.description_input)
         right_layout.addWidget(QLabel("主题标签"))
         right_layout.addLayout(theme_row)
         right_layout.addWidget(self.custom_theme)
@@ -732,6 +760,7 @@ class PublishRoutePage(PublishPaperCanvas):
             label = f"{city['city_name']} · {city['province']}"
             self.city_combo.addItem(label, city["city_id"])
         self.city_combo.blockSignals(False)
+        self._init_city_search()
 
     def _selected_city_id(self):
         if self.city_combo.count() == 0:
@@ -743,6 +772,33 @@ class PublishRoutePage(PublishPaperCanvas):
         if index < 0 or index >= len(self.cities):
             return ""
         return self.cities[index]["city_name"]
+
+    def _init_city_search(self):
+        if not self.cities:
+            return
+        labels = [f"{city['city_name']} · {city['province']}" for city in self.cities]
+        completer = QCompleter(labels, self.city_combo)
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchFlag.MatchContains)
+        self.city_combo.setCompleter(completer)
+        line_edit = self.city_combo.lineEdit()
+        if line_edit is not None:
+            line_edit.setPlaceholderText("搜索城市")
+            line_edit.editingFinished.connect(self._apply_city_search_selection)
+
+    def _apply_city_search_selection(self):
+        line_edit = self.city_combo.lineEdit()
+        if line_edit is None:
+            return
+        entered = line_edit.text().strip().lower()
+        if not entered:
+            return
+        for index, city in enumerate(self.cities):
+            label = f"{city['city_name']} · {city['province']}"
+            haystack = f"{city['city_name']} {city['province']} {label}".lower()
+            if entered in haystack:
+                self.city_combo.setCurrentIndex(index)
+                return
 
     def _city_changed(self):
         try:
@@ -899,22 +955,38 @@ class PublishRoutePage(PublishPaperCanvas):
         return sum(_haversine_km(a, b) for a, b in zip(self.selected_pois, self.selected_pois[1:]))
 
     def _base_duration(self):
-        return int(round(self._route_distance() / 4.2 * 60))
+        return int(math.ceil(self._route_distance() * WALKING_MINUTES_PER_KM))
 
     def _total_duration(self):
-        return self._base_duration() + self.stay_slider.value()
+        return self._base_duration() + self._stay_minutes()
+
+    def _stay_minutes(self):
+        return int(self.stay_input.value())
+
+    def _sync_stay_controls_from_input(self, value):
+        if self.stay_slider.value() != value:
+            self.stay_slider.blockSignals(True)
+            self.stay_slider.setValue(min(value, self.stay_slider.maximum()))
+            self.stay_slider.blockSignals(False)
+        self._update_metrics()
 
     def _update_metrics(self):
+        slider_value = self.stay_slider.value()
+        if self.stay_input.value() != slider_value and self.sender() is self.stay_slider:
+            self.stay_input.blockSignals(True)
+            self.stay_input.setValue(slider_value)
+            self.stay_input.blockSignals(False)
         distance = self._route_distance()
         self.distance_label.setText(f"{distance:.1f} km")
         self.duration_label.setText(_format_duration(self._total_duration()))
-        self.stay_label.setText(f"驻留时间 +{self.stay_slider.value()} min")
+        self.stay_label.setText(f"驻留时间 +{self._stay_minutes()} min")
 
     def _preview_data(self):
         return {
             "title": self.title_input.text().strip(),
             "distance": self._route_distance(),
             "duration": self._total_duration(),
+            "description": self.description_input.toPlainText().strip(),
             "nodes": [poi.get("poi_name", "地点") for poi in self.selected_pois],
             "cover_file": self.cover_file,
         }
@@ -949,7 +1021,7 @@ class PublishRoutePage(PublishPaperCanvas):
             "theme_id": self.selected_theme_id,
             "requested_theme_name": requested_theme_name,
             "city_id": city_id,
-            "description": f"由 {self.current_user['username']} 发布的城市漫游路线。",
+            "description": self.description_input.toPlainText().strip(),
             "cover_image_url": self.cover_path,
             "total_distance": round(self._route_distance(), 2),
             "estimated_duration": self._total_duration(),
@@ -963,7 +1035,7 @@ class PublishRoutePage(PublishPaperCanvas):
             poi_items.append({
                 "poi_id": poi["poi_id"],
                 "segment_distance": round(segment, 2),
-                "estimated_time": int(round(segment / 4.2 * 60)),
+                "estimated_time": int(math.ceil(segment * WALKING_MINUTES_PER_KM)),
                 "note": self.notes.get(poi["poi_id"], ""),
             })
         try:
@@ -985,6 +1057,7 @@ class PublishRoutePage(PublishPaperCanvas):
 
     def _reset_form(self):
         self.title_input.clear()
+        self.description_input.clear()
         self.custom_theme.clear()
         self.using_custom_theme = False
         if self.themes:
@@ -993,6 +1066,7 @@ class PublishRoutePage(PublishPaperCanvas):
         self._sync_theme_selection()
         self.map_search_input.clear()
         self.stay_slider.setValue(0)
+        self.stay_input.setValue(0)
         self.selected_pois = []
         self.notes = {}
         self.cover_path = None

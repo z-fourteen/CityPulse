@@ -344,9 +344,11 @@
     function buildMapClickCandidate(lnglat, addressComponent) {
       const lng = Number(lnglat.lng);
       const lat = Number(lnglat.lat);
-      const district = (addressComponent && (addressComponent.district || addressComponent.township)) || "";
       const city = (addressComponent && (addressComponent.city || addressComponent.province)) || "";
-      const name = district || city || "地图选点";
+      const streetName = [
+        addressComponent && addressComponent.street,
+        addressComponent && addressComponent.streetNumber,
+      ].filter(Boolean).join("");
       const addressParts = [
         addressComponent && addressComponent.province,
         addressComponent && addressComponent.city,
@@ -356,6 +358,7 @@
         addressComponent && addressComponent.streetNumber,
       ].filter(Boolean);
       const address = addressParts.length ? addressParts.join("") : `${lng.toFixed(6)}, ${lat.toFixed(6)}`;
+      const name = streetName || address || "地图选点";
       return {
         marker_key: `mapclick:${lat}:${lng}`,
         poi_name: name,
@@ -384,7 +387,22 @@
           notifySelected(fallbackPoint);
           return;
         }
-        notifySelected(buildMapClickCandidate(event.lnglat, result.regeocode.addressComponent));
+        const regeocode = result.regeocode;
+        const poiName =
+          (Array.isArray(regeocode.pois) && regeocode.pois[0] && regeocode.pois[0].name) ||
+          (Array.isArray(regeocode.aois) && regeocode.aois[0] && regeocode.aois[0].name) ||
+          "";
+        const point = buildMapClickCandidate(event.lnglat, regeocode.addressComponent);
+        if (poiName) {
+          point.poi_name = poiName;
+          point.display_name = poiName;
+          point.description = poiName;
+        } else if (regeocode.formattedAddress) {
+          point.poi_name = point.poi_name || regeocode.formattedAddress;
+          point.display_name = point.poi_name;
+          point.description = regeocode.formattedAddress;
+        }
+        notifySelected(point);
       });
     }
 
