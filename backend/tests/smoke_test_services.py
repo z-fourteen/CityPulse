@@ -4,6 +4,7 @@ from citywalk_backend.services.poi_service import POIService
 from citywalk_backend.services.review_service import ReviewService
 from citywalk_backend.services.route_service import RouteService
 from citywalk_backend.services.stats_service import StatsService
+from client.widgets.explore_utils import normalize_heat_percent
 
 
 def assert_non_empty(value, name):
@@ -50,6 +51,10 @@ def main():
     assert_raises(ValueError, lambda: route_service.list_routes(sort_by="unknown"), "invalid sort")
     assert_raises(ValueError, lambda: auth_service.login("alice", "__wrong_password__"), "invalid login")
     assert_raises(ValueError, lambda: review_service.submit_review(1, route_id, 6, "bad rating"), "invalid rating")
+    if normalize_heat_percent(0, 0) != 0:
+        raise AssertionError("heat normalization should return 0 when max_score is 0")
+    if normalize_heat_percent(5, 0) != 0:
+        raise AssertionError("heat normalization should not divide by zero when all scores are 0")
 
     print("Service smoke test passed.")
     print(f"Routes: {len(routes)}")

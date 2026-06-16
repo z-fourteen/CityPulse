@@ -23,6 +23,7 @@ from citywalk_backend.services.route_service import RouteService
 from client.api import get_api_client, unwrap_data
 from client.widgets.explore_map_view import ExploreMapView
 from client.widgets.route_detail_widget import RouteDetailWidget
+from client.widgets.explore_utils import normalize_heat_percent
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 
@@ -477,9 +478,12 @@ class ExplorePage(QWidget):
                 point["route_count"] += 1
                 point["score"] += float(route.get("popularity_score") or 0)
 
-        max_score = max([point["score"] for point in by_poi.values()] or [1])
+        max_score = max([point["score"] for point in by_poi.values()] or [0])
         for point in by_poi.values():
-            point["heat_percent"] = round(point["score"] / max_score * 100)
+            point["heat_percent"] = normalize_heat_percent(
+                point.get("score"),
+                max_score,
+            )
             point["is_hidden"] = point["route_count"] <= 1 and point["heat_percent"] < 78
             point["tags"] = self._tags_for_point(point)
             point["display_name"] = self._display_name(point)
