@@ -4,6 +4,7 @@ from PyQt6.QtCore import (
     QEasingCurve,
     QPointF,
     QRectF,
+    QSize,
     QTimer,
     Qt,
     QVariantAnimation,
@@ -40,6 +41,10 @@ from client.widgets.menu_utils import polish_menu_popup
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+ROUTE_CARD_ESTIMATED_HEIGHT = 320
+ROUTE_CARD_OVERSCAN = 3
+ROUTE_COVER_TARGET_HEIGHT = 176
+ROUTE_COVER_TARGET_WIDTH = 640
 
 
 def _asset_path(raw_path):
@@ -369,15 +374,43 @@ class SearchPanel(QFrame):
 
 
 class RouteCover(QWidget):
+    _pixmap_cache = {}
+
     def __init__(self, route, parent=None):
         super().__init__(parent)
-        self.route = route
+        self.route = {}
         self.pixmap = QPixmap()
-        image_path = _asset_path(route.get("cover_image_url"))
-        if image_path:
-            self.pixmap = QPixmap(str(image_path))
-        self.setMinimumHeight(176)
+        self._scaled_pixmap = None
+        self._scaled_key = None
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+        self.setMinimumHeight(ROUTE_COVER_TARGET_HEIGHT)
+        self.setMaximumHeight(ROUTE_COVER_TARGET_HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.set_route(route)
+
+    def set_route(self, route):
+        self.route = dict(route or {})
+        self.pixmap = QPixmap()
+        self._scaled_pixmap = None
+        self._scaled_key = None
+        image_path = _asset_path(self.route.get("cover_image_url"))
+        if image_path:
+            cache_key = str(image_path)
+            cached = self._pixmap_cache.get(cache_key)
+            if cached is None:
+                source = QPixmap(str(image_path))
+                cached = (
+                    source.scaled(
+                        QSize(ROUTE_COVER_TARGET_WIDTH, ROUTE_COVER_TARGET_HEIGHT),
+                        Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                    if not source.isNull()
+                    else QPixmap()
+                )
+                self._pixmap_cache[cache_key] = cached
+            self.pixmap = cached
+        self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -388,11 +421,7 @@ class RouteCover(QWidget):
         painter.setClipPath(path)
 
         if not self.pixmap.isNull():
-            scaled = self.pixmap.scaled(
-                self.size(),
-                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                Qt.TransformationMode.SmoothTransformation,
-            )
+            scaled = self._scaled_for_size()
             painter.drawPixmap(
                 (self.width() - scaled.width()) // 2,
                 (self.height() - scaled.height()) // 2,
@@ -421,6 +450,17 @@ class RouteCover(QWidget):
         shade.setColorAt(0.62, QColor(44, 37, 30, 16))
         shade.setColorAt(1, QColor(44, 37, 30, 0))
         painter.fillRect(rect, shade)
+
+    def _scaled_for_size(self):
+        size_key = (self.width(), self.height())
+        if self._scaled_pixmap is None or self._scaled_key != size_key:
+            self._scaled_key = size_key
+            self._scaled_pixmap = self.pixmap.scaled(
+                self.size(),
+                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        return self._scaled_pixmap
 
 
 class RouteFlowWidget(QWidget):
@@ -592,6 +632,243 @@ class RouteCard(QFrame):
         return f"{minutes} min"
 
 
+class VirtualRouteCard(QFrame):
+    clicked = pyqtSignal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.route = {}
+        self.route_id = None
+        self.setObjectName("homeRouteCard")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMinimumWidth(310)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(22)
+        shadow.setOffset(0, 8)
+        shadow.setColor(QColor(151, 101, 45, 34))
+        self.setGraphicsEffect(shadow)
+
+        self.cover = RouteCover({})
+
+        self.tag_label = QLabel("")
+        self.tag_label.setObjectName("homeRouteTag")
+        self.tag_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.tag_label.setFixedHeight(28)
+
+        self.cover_shell = QFrame()
+        self.cover_shell.setObjectName("homeCoverShell")
+        self.cover_shell.setMinimumHeight(ROUTE_COVER_TARGET_HEIGHT)
+        cover_layout = QVBoxLayout(self.cover_shell)
+        cover_layout.setContentsMargins(0, 0, 0, 0)
+        cover_layout.addWidget(self.cover)
+        self.tag_label.setParent(self.cover_shell)
+        self.tag_label.move(14, 12)
+        self.tag_label.raise_()
+
+        self.title_label = QLabel("")
+        self.title_label.setObjectName("homeRouteTitle")
+        self.title_label.setWordWrap(True)
+        self.title_label.setMaximumHeight(52)
+
+        self.meta_label = QLabel("")
+        self.meta_label.setObjectName("homeRouteMeta")
+
+        self.flow = RouteFlowWidget([])
+
+        self.detail_button = QPushButton("鏌ョ湅璺嚎")
+        self.detail_button.setObjectName("homeRouteLink")
+        self.detail_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.detail_button.clicked.connect(self._emit_click)
+
+        body = QVBoxLayout()
+        body.setContentsMargins(16, 12, 16, 14)
+        body.setSpacing(8)
+        body.addWidget(self.title_label)
+        body.addWidget(self.meta_label)
+        body.addWidget(self.flow)
+        body.addWidget(self.detail_button, alignment=Qt.AlignmentFlag.AlignLeft)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.cover_shell)
+        layout.addLayout(body)
+
+        self.animation = QVariantAnimation(self)
+        self.animation.setDuration(220)
+        self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.animation.valueChanged.connect(self.flow.set_progress)
+
+    def bind_data(self, route, tag, nodes):
+        self.route = dict(route or {})
+        self.route_id = self.route.get("route_id")
+        self.cover.set_route(self.route)
+        self.tag_label.setText(tag)
+        self.title_label.setText(self.route.get("route_name") or "")
+        distance = self._format_distance(self.route.get("total_distance"))
+        duration = self._format_duration(self.route.get("estimated_duration"))
+        self.meta_label.setText(f"馃搹 {distance}  |  鈴?{duration}")
+        self.flow.nodes = list(nodes or [])[:4]
+        self.flow.progress = 0.0
+        self.flow.update()
+        self.animation.stop()
+        self.adjustSize()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._emit_click()
+        super().mousePressEvent(event)
+
+    def enterEvent(self, event):
+        self.animation.stop()
+        self.animation.setStartValue(self.flow.progress)
+        self.animation.setEndValue(1.0)
+        self.animation.start()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.animation.stop()
+        self.animation.setStartValue(self.flow.progress)
+        self.animation.setEndValue(0.0)
+        self.animation.start()
+        super().leaveEvent(event)
+
+    def _emit_click(self):
+        if self.route_id is not None:
+            self.clicked.emit(self.route_id)
+
+    def _format_distance(self, value):
+        try:
+            return f"{float(value):.1f} km"
+        except (TypeError, ValueError):
+            return "鏈煡璺濈"
+
+    def _format_duration(self, value):
+        try:
+            minutes = int(value)
+        except (TypeError, ValueError):
+            return "鏈煡鑰楁椂"
+        if minutes >= 60:
+            hours = minutes / 60
+            return f"{hours:.1f} h"
+        return f"{minutes} min"
+
+
+class VirtualRouteList(QWidget):
+    route_selected = pyqtSignal(int)
+    load_more_requested = pyqtSignal()
+
+    def __init__(self, tag_provider, nodes_provider, parent=None):
+        super().__init__(parent)
+        self._tag_provider = tag_provider
+        self._nodes_provider = nodes_provider
+        self._routes = []
+        self._visible_cards = {}
+        self._card_pool = []
+        self._scroll_value = 0
+        self._viewport_height = 0
+        self._card_height = ROUTE_CARD_ESTIMATED_HEIGHT
+        self._vertical_gap = 18
+        self._horizontal_margin = 0
+        self._pending_load_more = False
+        self.setMinimumHeight(0)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def set_routes(self, routes):
+        self._routes = list(routes or [])
+        self._release_all_cards()
+        self._update_container_height()
+        self._update_visible_cards()
+
+    def update_viewport(self, scroll_value, viewport_height):
+        self._scroll_value = max(0, int(scroll_value))
+        self._viewport_height = max(0, int(viewport_height))
+        self._update_visible_cards()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._update_visible_cards()
+
+    def _update_container_height(self):
+        count = len(self._routes)
+        stride = self._card_height + self._vertical_gap
+        total_height = max(0, count * stride - self._vertical_gap)
+        self.setMinimumHeight(total_height)
+        self.resize(max(self.width(), 1), total_height)
+
+    def _update_visible_cards(self):
+        count = len(self._routes)
+        if count <= 0:
+            self._release_all_cards()
+            return
+
+        stride = self._card_height + self._vertical_gap
+        start_index = max(0, self._scroll_value // max(1, stride) - ROUTE_CARD_OVERSCAN)
+        visible_count = max(1, self._viewport_height // max(1, stride) + 1)
+        end_index = min(count, start_index + visible_count + ROUTE_CARD_OVERSCAN * 2)
+        active_indexes = set(range(start_index, end_index))
+
+        for index in list(self._visible_cards.keys()):
+            if index not in active_indexes:
+                self._recycle_card(index)
+
+        available_width = max(320, self.width() - self._horizontal_margin * 2)
+        for index in range(start_index, end_index):
+            card = self._visible_cards.get(index)
+            if card is None:
+                card = self._take_card()
+                self._visible_cards[index] = card
+            route = self._routes[index]
+            card.bind_data(
+                route,
+                self._tag_provider(route),
+                self._nodes_provider(route),
+            )
+            card.setGeometry(
+                self._horizontal_margin,
+                index * stride,
+                available_width,
+                self._card_height,
+            )
+            card.show()
+
+        self._maybe_request_load_more(end_index)
+
+    def _take_card(self):
+        if self._card_pool:
+            card = self._card_pool.pop()
+        else:
+            card = VirtualRouteCard(self)
+            card.clicked.connect(self.route_selected.emit)
+        card.setParent(self)
+        return card
+
+    def _recycle_card(self, index):
+        card = self._visible_cards.pop(index, None)
+        if card is None:
+            return
+        card.hide()
+        self._card_pool.append(card)
+
+    def _release_all_cards(self):
+        for index in list(self._visible_cards.keys()):
+            self._recycle_card(index)
+
+    def _maybe_request_load_more(self, end_index):
+        remaining = len(self._routes) - end_index
+        should_load = remaining <= max(4, ROUTE_CARD_OVERSCAN * 2)
+        if should_load and not self._pending_load_more:
+            self._pending_load_more = True
+            self.load_more_requested.emit()
+        elif not should_load:
+            self._pending_load_more = False
+
+    def mark_load_more_complete(self):
+        self._pending_load_more = False
+
+
 class HomePage(PaperCanvas):
     explore_requested = pyqtSignal()
     publish_requested = pyqtSignal()
@@ -605,13 +882,7 @@ class HomePage(PaperCanvas):
         self.routes = []
         self.filtered_routes = []
         self.route_nodes = {}
-        self.route_cards = []
         self.page_size = 20
-        self.render_batch_size = 16
-        self._render_cursor = 0
-        self._render_timer = QTimer(self)
-        self._render_timer.setSingleShot(True)
-        self._render_timer.timeout.connect(self._render_next_batch)
         self.filters = {}
         self.search_text = ""
         self.sort_by = "updated"
@@ -677,19 +948,9 @@ class HomePage(PaperCanvas):
         title_row.addStretch()
         title_row.addWidget(sort_group)
 
-        self.grid = QHBoxLayout()
-        self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setSpacing(18)
-        self.left_column = QVBoxLayout()
-        self.right_column = QVBoxLayout()
-        self.left_column.setSpacing(18)
-        self.right_column.setSpacing(18)
-        self.grid.addLayout(self.left_column, 1)
-        self.grid.addLayout(self.right_column, 1)
-
-        feed = QWidget()
-        feed.setLayout(self.grid)
-        feed.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        self.route_list = VirtualRouteList(self._route_tag, self._route_nodes_for_route)
+        self.route_list.route_selected.connect(self.route_selected.emit)
+        self.route_list.load_more_requested.connect(self._load_more_routes)
 
         self.empty_label = QLabel(
             "暂时没有符合条件的路线。换一个关键词，城市会重新露出线索。"
@@ -708,7 +969,7 @@ class HomePage(PaperCanvas):
         content_layout.setSpacing(18)
         content_layout.addLayout(top_layout)
         content_layout.addLayout(title_row)
-        content_layout.addWidget(feed)
+        content_layout.addWidget(self.route_list)
         content_layout.addWidget(self.loading_label)
         content_layout.addWidget(self.empty_label)
         content_layout.addSpacing(54)
@@ -859,7 +1120,10 @@ class HomePage(PaperCanvas):
                 continue
             routes.append(route)
         self.filtered_routes = routes
-        self._render_cards()
+        self.empty_label.setVisible(not self.filtered_routes)
+        self.route_list.set_routes(self.filtered_routes)
+        self._sync_virtual_list_viewport()
+        self._queue_load_more_if_needed()
 
     def _load_more_routes(self):
         if self._is_loading_more or not self._has_more_routes:
@@ -888,6 +1152,7 @@ class HomePage(PaperCanvas):
             QMessageBox.warning(self, "鏇村璺嚎鍔犺浇澶辫触", str(exc))
         finally:
             self._is_loading_more = False
+            self.route_list.mark_load_more_complete()
             self.loading_label.hide()
 
     def _append_route_page(self, routes, route_nodes):
@@ -924,13 +1189,15 @@ class HomePage(PaperCanvas):
 
         if not self.filtered_routes:
             self.filtered_routes = new_filtered_routes
-            self._render_cards()
+            self.route_list.set_routes(self.filtered_routes)
+            self._sync_virtual_list_viewport()
+            self._queue_load_more_if_needed()
             return
 
         self.filtered_routes.extend(new_filtered_routes)
-        self._remove_trailing_spacer(self.left_column)
-        self._remove_trailing_spacer(self.right_column)
-        self._schedule_render()
+        self.route_list.set_routes(self.filtered_routes)
+        self._sync_virtual_list_viewport()
+        self._queue_load_more_if_needed()
 
     def _matches_search(self, route):
         if not self.search_text:
@@ -981,39 +1248,10 @@ class HomePage(PaperCanvas):
             return True
         return True
 
-    def _render_cards(self):
-        self._render_timer.stop()
-        self._clear_column(self.left_column)
-        self._clear_column(self.right_column)
-        self.route_cards.clear()
-        self._render_cursor = 0
-        self.empty_label.setVisible(not self.filtered_routes)
-
-        if not self.filtered_routes:
-            self._finalize_render_columns()
-            return
-
-        self._render_next_batch()
-
-    def _schedule_render(self):
-        if self._render_cursor >= len(self.filtered_routes):
-            return
-        if not self._render_timer.isActive():
-            self._render_timer.start(0)
-
-    def _render_next_batch(self):
-        total = len(self.filtered_routes)
-        end = min(total, self._render_cursor + self.render_batch_size)
-        while self._render_cursor < end:
-            route = self.filtered_routes[self._render_cursor]
-            self._add_route_card(route, self._render_cursor)
-            self._render_cursor += 1
-
-        if self._render_cursor >= total:
-            self._finalize_render_columns()
-            return
-
-        self._render_timer.start(0)
+    def _route_nodes_for_route(self, route):
+        return self.route_nodes.get(route["route_id"]) or [
+            route.get("city_name", "鍩庡競")
+        ]
 
     def _add_route_card(self, route, index):
         tag = self._route_tag(route)
@@ -1090,3 +1328,27 @@ class HomePage(PaperCanvas):
         scrollbar = self.main_scroll.verticalScrollBar()
         if scrollbar.maximum() - value <= 320:
             self._load_more_routes()
+
+    def _queue_load_more_if_needed(self):
+        if not self.main_scroll or not self._has_more_routes or self._is_loading_more:
+            return
+        scrollbar = self.main_scroll.verticalScrollBar()
+        if scrollbar.maximum() <= max(0, self.main_scroll.viewport().height() // 3):
+            QTimer.singleShot(0, self._load_more_routes)
+
+    def _on_main_scroll(self, value):
+        self._sync_virtual_list_viewport()
+        if not self.main_scroll or self._is_loading_more or not self._has_more_routes:
+            return
+        scrollbar = self.main_scroll.verticalScrollBar()
+        if scrollbar.maximum() - value <= 320:
+            self._load_more_routes()
+
+    def _sync_virtual_list_viewport(self):
+        if not self.main_scroll:
+            return
+        scrollbar = self.main_scroll.verticalScrollBar()
+        self.route_list.update_viewport(
+            scrollbar.value(),
+            self.main_scroll.viewport().height(),
+        )
