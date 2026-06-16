@@ -3,6 +3,8 @@ from pathlib import Path
 from citywalk_backend.services.city_service import CityService
 from citywalk_backend.services.collection_service import CollectionService
 from citywalk_backend.services.route_service import RouteService
+from citywalk_backend.services.theme_service import ThemeService
+from client.filter_presets import DISTANCE_FILTERS, DURATION_FILTERS
 from PyQt6.QtCore import (
     QEasingCurve,
     QPointF,
@@ -71,16 +73,6 @@ def _asset_path(raw_path):
     cleaned = str(raw_path).replace("\\", "/").lstrip("/")
     candidate = PROJECT_ROOT / cleaned
     return candidate if candidate.exists() else None
-
-
-def _route_nodes(route_id):
-    fallback = {
-        1: ["故宫博物院", "景山公园", "南锣鼓巷"],
-        2: ["一大会址", "武康大楼", "田子坊"],
-        3: ["西湖断桥", "茶叶博物馆", "河坊街"],
-        5: ["故宫", "景山", "故宫"],
-    }
-    return fallback.get(route_id, ["起点街角", "在地小店", "终点街区"])
 
 
 class PaperCanvas(QWidget):
@@ -296,7 +288,14 @@ class SearchPanel(QFrame):
     search_changed = pyqtSignal(str)
     filter_changed = pyqtSignal(str, object)
 
-    def __init__(self, common_cities=None, hot_cities=None, all_cities=None, parent=None):
+    def __init__(
+        self,
+        common_cities=None,
+        hot_cities=None,
+        all_cities=None,
+        themes=None,
+        parent=None,
+    ):
         super().__init__(parent)
         self.setObjectName("homeSearchPanel")
 
@@ -327,31 +326,18 @@ class SearchPanel(QFrame):
             CityFilterChip(common_cities or [], hot_cities or [], all_cities or []),
             FilterChip(
                 "距离",
-                [
-                    ("1 km 内", "d_0_1"),
-                    ("1-3 km", "d_1_3"),
-                    ("3-5 km", "d_3_5"),
-                    ("5-8 km", "d_5_8"),
-                    ("8 km 以上", "d_8_plus"),
-                ],
+                [(label, key) for label, key, _min_value, _max_value in DISTANCE_FILTERS],
             ),
             FilterChip(
                 "耗时",
-                [
-                    ("1 小时内", "t_0_60"),
-                    ("1-2 小时", "t_60_120"),
-                    ("2-3 小时", "t_120_180"),
-                    ("3-4 小时", "t_180_240"),
-                    ("4 小时以上", "t_240_plus"),
-                ],
+                [(label, key) for label, key, _min_value, _max_value in DURATION_FILTERS],
             ),
             FilterChip(
                 "主题",
                 [
-                    ("建筑探索", "建筑探索"),
-                    ("红色文化", "红色文化"),
-                    ("文艺创意", "文艺创意"),
-                    ("美食文化", "美食文化"),
+                    (theme["theme_name"], theme["theme_name"])
+                    for theme in (themes or [])
+                    if theme.get("theme_name")
                 ],
             ),
         ]
@@ -611,9 +597,11 @@ class HomePage(PaperCanvas):
         self.current_user = current_user
         self.city_service = CityService()
         self.route_service = RouteService()
+        self.theme_service = ThemeService()
         self.collection_service = CollectionService()
         self.routes = []
         self.filtered_routes = []
+        self.route_nodes = {}
         self.route_cards = []
         self.filters = {}
         self.search_text = ""
@@ -621,12 +609,19 @@ class HomePage(PaperCanvas):
         self.common_cities = []
         self.hot_cities = []
         self.all_cities = []
+        self.themes = []
         self._load_city_options()
+        self._load_theme_options()
         self._build_ui()
         self.refresh()
 
     def _build_ui(self):
-        self.search_panel = SearchPanel(self.common_cities, self.hot_cities, self.all_cities)
+        self.search_panel = SearchPanel(
+            self.common_cities,
+            self.hot_cities,
+            self.all_cities,
+            self.themes,
+        )
         self.search_panel.search_changed.connect(self._set_search_text)
         self.search_panel.filter_changed.connect(self._set_filter)
 
@@ -716,9 +711,12 @@ class HomePage(PaperCanvas):
     def refresh(self):
         try:
             self.routes = self.route_service.list_routes(sort_by=self.sort_by)
+            route_ids = [route["route_id"] for route in self.routes]
+            self.route_nodes = self.route_service.list_route_poi_summaries(route_ids)
         except Exception as exc:
             QMessageBox.warning(self, "首页加载失败", str(exc))
             self.routes = []
+            self.route_nodes = {}
         self._apply_filters()
 
     def _set_sort(self, sort_by):
@@ -746,6 +744,12 @@ class HomePage(PaperCanvas):
             self.common_cities = []
             self.hot_cities = []
             self.all_cities = []
+
+    def _load_theme_options(self):
+        try:
+            self.themes = self.theme_service.list_themes()
+        except Exception:
+            self.themes = []
 
     def _set_search_text(self, text):
         self.search_text = text.strip().lower()
@@ -795,15 +799,7 @@ class HomePage(PaperCanvas):
             km = float(route.get("total_distance") or 0)
         except (TypeError, ValueError):
             km = 0
-        if distance == "d_0_1" and km > 1:
-            return False
-        if distance == "d_1_3" and not (1 < km <= 3):
-            return False
-        if distance == "d_3_5" and not (3 < km <= 5):
-            return False
-        if distance == "d_5_8" and not (5 < km <= 8):
-            return False
-        if distance == "d_8_plus" and km <= 8:
+        if distance and not self._in_configured_range(km, distance, DISTANCE_FILTERS):
             return False
 
         duration = self.filters.get("duration")
@@ -811,17 +807,20 @@ class HomePage(PaperCanvas):
             minutes = int(route.get("estimated_duration") or 0)
         except (TypeError, ValueError):
             minutes = 0
-        if duration == "t_0_60" and minutes > 60:
-            return False
-        if duration == "t_60_120" and not (60 < minutes <= 120):
-            return False
-        if duration == "t_120_180" and not (120 < minutes <= 180):
-            return False
-        if duration == "t_180_240" and not (180 < minutes <= 240):
-            return False
-        if duration == "t_240_plus" and minutes <= 240:
+        if duration and not self._in_configured_range(minutes, duration, DURATION_FILTERS):
             return False
 
+        return True
+
+    def _in_configured_range(self, value, selected_key, ranges):
+        for _label, key, min_value, max_value in ranges:
+            if key != selected_key:
+                continue
+            if min_value is not None and value <= min_value:
+                return False
+            if max_value is not None and value > max_value:
+                return False
+            return True
         return True
 
     def _render_cards(self):
@@ -829,10 +828,10 @@ class HomePage(PaperCanvas):
         self._clear_column(self.right_column)
         self.route_cards.clear()
 
-        tags = ["本周主推", "适宜午后", "人文高分", "轻松慢行", "收藏升温"]
         for index, route in enumerate(self.filtered_routes):
-            tag = tags[index % len(tags)]
-            card = RouteCard(route, tag, _route_nodes(route["route_id"]))
+            tag = self._route_tag(route)
+            nodes = self.route_nodes.get(route["route_id"]) or [route.get("city_name", "城市")]
+            card = RouteCard(route, tag, nodes)
             card.clicked.connect(self.route_selected.emit)
             self.route_cards.append(card)
             target = self.left_column if index % 2 == 0 else self.right_column
@@ -841,6 +840,28 @@ class HomePage(PaperCanvas):
         self.left_column.addStretch()
         self.right_column.addStretch()
         self.empty_label.setVisible(not self.filtered_routes)
+
+    def _route_tag(self, route):
+        try:
+            rating = float(route.get("avg_rating") or 0)
+            distance = float(route.get("total_distance") or 0)
+            duration = int(route.get("estimated_duration") or 0)
+            collect_count = int(route.get("collect_count") or 0)
+        except (TypeError, ValueError):
+            rating = 0
+            distance = 0
+            duration = 0
+            collect_count = 0
+
+        if rating >= 4.7:
+            return "人文高分"
+        if collect_count >= 2:
+            return "收藏升温"
+        if distance <= 3:
+            return "轻松慢行"
+        if 90 <= duration <= 180:
+            return "适宜午后"
+        return "本周主推"
 
     def _clear_column(self, layout):
         while layout.count():

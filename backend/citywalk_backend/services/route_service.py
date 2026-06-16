@@ -19,6 +19,12 @@ class RouteService:
     def list_created_routes(self, user_id, published_only=False):
         return self.route_repository.list_by_creator(user_id, published_only=published_only)
 
+    def list_route_poi_summaries(self, route_ids, limit_per_route=4):
+        return self.route_repository.list_poi_summaries_for_routes(
+            route_ids,
+            limit_per_route=limit_per_route,
+        )
+
     def get_route_detail(self, route_id, user_id=None, ip_address=None, record_view=True):
         route = self.route_repository.get_detail(route_id)
         if not route:

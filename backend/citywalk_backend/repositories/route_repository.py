@@ -120,6 +120,42 @@ class RouteRepository:
             cursor.execute(sql, (route_id,))
             return cursor.fetchall()
 
+    def list_poi_summaries_for_routes(self, route_ids, limit_per_route=4):
+        if not route_ids:
+            return {}
+
+        placeholders = ", ".join(["%s"] * len(route_ids))
+        sql = f"""
+            SELECT
+                `route_id`,
+                `poi_name`,
+                `sequence_order`
+            FROM (
+                SELECT
+                    rp.`route_id`,
+                    p.`poi_name`,
+                    rp.`sequence_order`,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY rp.`route_id`
+                        ORDER BY rp.`sequence_order` ASC
+                    ) AS `row_num`
+                FROM `Route_POI` rp
+                JOIN `POI` p ON rp.`poi_id` = p.`poi_id`
+                WHERE rp.`route_id` IN ({placeholders})
+            ) ranked
+            WHERE `row_num` <= %s
+            ORDER BY `route_id` ASC, `sequence_order` ASC
+        """
+        params = tuple(route_ids) + (int(limit_per_route),)
+        with get_cursor() as cursor:
+            cursor.execute(sql, params)
+            rows = cursor.fetchall()
+
+        summaries = {route_id: [] for route_id in route_ids}
+        for row in rows:
+            summaries.setdefault(row["route_id"], []).append(row["poi_name"])
+        return summaries
+
     def list_by_creator(self, creator_id, published_only=False):
         status_filter = "AND r.`status` = 'published'" if published_only else ""
         sql = f"""
