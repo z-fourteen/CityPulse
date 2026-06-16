@@ -5,6 +5,7 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
 DROP TABLE IF EXISTS `Route_View_Log`;
+DROP TABLE IF EXISTS `Route_Stats_Cache`;
 DROP TABLE IF EXISTS `User_Collection`;
 DROP TABLE IF EXISTS `Review`;
 DROP TABLE IF EXISTS `Route_POI`;
@@ -176,3 +177,19 @@ PARTITION BY RANGE COLUMNS (`view_time`) (
     PARTITION `p2027` VALUES LESS THAN ('2028-01-01'),
     PARTITION `pmax` VALUES LESS THAN (MAXVALUE)
 );
+
+CREATE TABLE `Route_Stats_Cache` (
+    `route_id` INT NOT NULL,
+    `route_name` VARCHAR(100) NOT NULL,
+    `view_count` INT NOT NULL DEFAULT 0,
+    `collect_count` INT NOT NULL DEFAULT 0,
+    `review_count` INT NOT NULL DEFAULT 0,
+    `avg_rating` DECIMAL(4,2) NOT NULL DEFAULT 0.00,
+    `min_rating` DECIMAL(4,2) NOT NULL DEFAULT 0.00,
+    `max_rating` DECIMAL(4,2) NOT NULL DEFAULT 0.00,
+    `popularity_score` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `refreshed_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`route_id`),
+    CONSTRAINT `fk_route_stats_cache_route`
+        FOREIGN KEY (`route_id`) REFERENCES `Route` (`route_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

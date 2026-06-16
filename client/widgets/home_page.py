@@ -614,7 +614,7 @@ class HomePage(PaperCanvas):
         self._render_timer.timeout.connect(self._render_next_batch)
         self.filters = {}
         self.search_text = ""
-        self.sort_by = "hot"
+        self.sort_by = "updated"
         self.common_cities = []
         self.hot_cities = []
         self.all_cities = []
@@ -653,7 +653,8 @@ class HomePage(PaperCanvas):
         self.hot_sort_button = QPushButton("按热度")
         self.hot_sort_button.setObjectName("homeSortButton")
         self.hot_sort_button.setCheckable(True)
-        self.hot_sort_button.clicked.connect(lambda: self._set_sort("hot"))
+        self.hot_sort_button.setEnabled(False)
+        self.hot_sort_button.setToolTip("热门排序暂未启用，避免首屏卡顿。")
         self.time_sort_button = QPushButton("按时间")
         self.time_sort_button.setObjectName("homeSortButton")
         self.time_sort_button.setCheckable(True)
@@ -771,7 +772,7 @@ class HomePage(PaperCanvas):
                     {
                         "user_id": self.current_user.get("user_id"),
                         "sort_by": self.sort_by,
-                        "limit": self.page_size,
+                        "limit": min(self.page_size, 20),
                         "offset": 0,
                         "hot_city_limit": 12,
                     }
@@ -818,7 +819,7 @@ class HomePage(PaperCanvas):
     def _sync_sort_buttons(self):
         if not hasattr(self, "hot_sort_button"):
             return
-        self.hot_sort_button.setChecked(self.sort_by == "hot")
+        self.hot_sort_button.setChecked(False)
         self.time_sort_button.setChecked(self.sort_by == "updated")
 
     def _set_search_text(self, text):

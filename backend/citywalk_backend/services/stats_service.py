@@ -13,3 +13,6 @@ class StatsService:
     def get_top_pois(self, limit=10):
         return self.stats_repository.top_pois(limit)
 
+    def refresh_route_stats_cache(self):
+        self.stats_repository.refresh_route_stats_cache()
+

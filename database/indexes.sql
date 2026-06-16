@@ -49,3 +49,8 @@ CREATE INDEX `idx_collection_user_time` ON `User_Collection` (`user_id`, `collec
 
 CREATE INDEX `idx_view_log_route_time` ON `Route_View_Log` (`route_id`, `view_time`, `view_id`);
 CREATE INDEX `idx_view_log_user_time` ON `Route_View_Log` (`user_id`, `view_time`, `view_id`);
+
+CREATE INDEX `idx_route_stats_cache_popularity`
+    ON `Route_Stats_Cache` (`popularity_score`, `route_id`);
+CREATE INDEX `idx_route_stats_cache_rating`
+    ON `Route_Stats_Cache` (`avg_rating`, `route_id`);

@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 from citywalk_backend.services.collection_service import CollectionService
 from citywalk_backend.services.review_service import ReviewService
 from citywalk_backend.services.route_service import RouteService
+from client.api import get_api_client, unwrap_data
 from client.widgets.explore_map_view import ExploreMapView
 from client.widgets.route_detail_widget import RouteDetailWidget
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
@@ -333,6 +334,7 @@ class ExplorePage(QWidget):
     def __init__(self, current_user, parent=None, auto_load=True):
         super().__init__(parent)
         self.current_user = current_user
+        self.api_client = get_api_client()
         self.route_service = RouteService()
         self.collection_service = CollectionService()
         self.review_service = ReviewService()
@@ -396,8 +398,17 @@ class ExplorePage(QWidget):
 
     def refresh(self):
         try:
-            self.routes = self.route_service.list_routes(sort_by="hot", limit=200, offset=0)
-            self._load_route_pois()
+            data = unwrap_data(
+                self.api_client.get_explore_bootstrap(
+                    {
+                        "sort_by": "updated",
+                        "limit": 80,
+                        "offset": 0,
+                    }
+                )
+            )
+            self.routes = list(data.get("routes") or [])
+            self.route_pois = data.get("route_pois") or {}
             self._build_points()
             self._apply_filters()
         except Exception as exc:

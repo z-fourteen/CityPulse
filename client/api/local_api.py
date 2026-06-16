@@ -69,8 +69,8 @@ class LocalApiClient:
 
         def action():
             user_id = query.get("user_id")
-            routes = self.route_service.list_routes(
-                sort_by=query.get("sort_by", "hot"),
+            routes = self.route_service.list_routes_light(
+                sort_by=query.get("sort_by", "updated"),
                 limit=query.get("limit"),
                 offset=query.get("offset", 0),
             )
@@ -90,8 +90,8 @@ class LocalApiClient:
         query = query or {}
 
         def action():
-            routes = self.route_service.list_routes(
-                sort_by=query.get("sort_by", "hot"),
+            routes = self.route_service.list_routes_light(
+                sort_by=query.get("sort_by", "updated"),
                 limit=query.get("limit"),
                 offset=query.get("offset", 0),
             )
