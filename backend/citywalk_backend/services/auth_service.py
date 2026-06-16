@@ -62,3 +62,13 @@ class AuthService:
         if not has_role(user_role, required_role):
             raise PermissionError(f"Role '{required_role}' is required.")
         return True
+
+    def update_avatar(self, user_id, avatar_url):
+        if not user_id:
+            raise ValueError("User id is required.")
+        if not avatar_url:
+            raise ValueError("Avatar path is required.")
+        affected = self.user_repository.update_avatar(user_id, avatar_url)
+        if affected == 0:
+            raise ValueError("User not found.")
+        return avatar_url

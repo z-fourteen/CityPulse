@@ -1,4 +1,6 @@
 from pathlib import Path
+import shutil
+import time
 
 from PyQt6.QtCore import (
     QEasingCurve,
@@ -19,10 +21,13 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import (
     QFrame,
+    QDialog,
+    QFileDialog,
     QGraphicsDropShadowEffect,
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -32,6 +37,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from citywalk_backend.services.auth_service import AuthService
 from citywalk_backend.services.collection_service import CollectionService
 from citywalk_backend.services.route_service import RouteService
 
@@ -39,6 +45,8 @@ from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+AVATAR_DIR = PROJECT_ROOT / "client" / "resources" / "avatars"
+ALLOWED_AVATAR_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
 
 def _asset_path(raw_path):
@@ -103,14 +111,27 @@ class ProfilePaperCanvas(QWidget):
 
 
 class AvatarBadge(QWidget):
+    clicked = pyqtSignal()
+
     def __init__(self, username, avatar_url=None, parent=None):
         super().__init__(parent)
         self.username = username or "U"
         self.avatar_pixmap = QPixmap()
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.set_avatar(avatar_url)
+        self.setFixedSize(94, 94)
+
+    def set_avatar(self, avatar_url):
+        self.avatar_pixmap = QPixmap()
         image_path = _asset_path(avatar_url)
         if image_path:
             self.avatar_pixmap = QPixmap(str(image_path))
-        self.setFixedSize(94, 94)
+        self.update()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mousePressEvent(event)
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -169,6 +190,8 @@ class MilestoneChip(QFrame):
 
 
 class ProfileHeader(QWidget):
+    avatar_clicked = pyqtSignal()
+
     def __init__(self, current_user, parent=None):
         super().__init__(parent)
         self.current_user = current_user
@@ -178,10 +201,11 @@ class ProfileHeader(QWidget):
         self._build_ui()
 
     def _build_ui(self):
-        avatar = AvatarBadge(
+        self.avatar = AvatarBadge(
             self.current_user.get("username", "U"),
             self.current_user.get("avatar_url"),
         )
+        self.avatar.clicked.connect(self.avatar_clicked.emit)
 
         eyebrow = QLabel("我的")
         eyebrow.setObjectName("pageEyebrow")
@@ -215,8 +239,11 @@ class ProfileHeader(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(4, 8, 4, 10)
         layout.setSpacing(18)
-        layout.addWidget(avatar, alignment=Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addLayout(text_layout, 1)
+
+    def set_avatar(self, avatar_url):
+        self.avatar.set_avatar(avatar_url)
 
     def set_stats(self, city_count, route_hours, poi_count):
         self._set_chip_text(self.city_chip, city_count)
@@ -860,12 +887,14 @@ class ProfilePage(ProfilePaperCanvas):
     def __init__(self, current_user, parent=None):
         super().__init__(parent)
         self.current_user = current_user
+        self.auth_service = AuthService()
         self.collection_stats = (0, 0, 0)
         self.footprint_stats = (0, 0, 0)
         self._build_ui()
 
     def _build_ui(self):
         self.header = ProfileHeader(self.current_user)
+        self.header.avatar_clicked.connect(self._show_avatar_menu)
 
         self.tab_bar = ProfileTabBar()
         self.tab_bar.tab_changed.connect(self._set_tab)
@@ -918,3 +947,107 @@ class ProfilePage(ProfilePaperCanvas):
         hour_count = max(self.collection_stats[1], self.footprint_stats[1])
         poi_count = max(self.collection_stats[2], self.footprint_stats[2])
         self.header.set_stats(city_count, hour_count, poi_count)
+
+    def _show_avatar_menu(self):
+        menu = QMenu(self)
+        view_action = menu.addAction("查看头像")
+        change_action = menu.addAction("更换头像")
+        action = menu.exec(self.header.avatar.mapToGlobal(self.header.avatar.rect().bottomLeft()))
+        if action == view_action:
+            self._show_avatar_preview()
+        elif action == change_action:
+            self._choose_avatar()
+
+    def _show_avatar_preview(self):
+        avatar_path = _asset_path(self.current_user.get("avatar_url"))
+        pixmap = QPixmap(str(avatar_path)) if avatar_path else QPixmap()
+        if pixmap.isNull():
+            pixmap = self._fallback_avatar_pixmap(360)
+
+        dialog = QDialog(self)
+        dialog.setObjectName("avatarPreviewDialog")
+        dialog.setWindowTitle("查看头像")
+        dialog.resize(430, 480)
+
+        image = QLabel()
+        image.setObjectName("avatarPreviewImage")
+        image.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        image.setPixmap(
+            pixmap.scaled(
+                360,
+                360,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
+
+        close_button = QPushButton("关闭")
+        close_button.setObjectName("primaryButton")
+        close_button.clicked.connect(dialog.accept)
+
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(16)
+        layout.addWidget(image, 1)
+        layout.addWidget(close_button, alignment=Qt.AlignmentFlag.AlignCenter)
+        dialog.exec()
+
+    def _choose_avatar(self):
+        file_path, _ = QFileDialog.getOpenFileName(
+            self,
+            "选择头像图片",
+            "",
+            "Images (*.png *.jpg *.jpeg *.bmp *.webp)",
+        )
+        if not file_path:
+            return
+
+        source = Path(file_path)
+        if source.suffix.lower() not in ALLOWED_AVATAR_EXTENSIONS:
+            QMessageBox.warning(self, "头像格式不支持", "请选择 PNG、JPG、BMP 或 WebP 图片。")
+            return
+
+        pixmap = QPixmap(str(source))
+        if pixmap.isNull():
+            QMessageBox.warning(self, "头像读取失败", "这张图片无法作为头像使用。")
+            return
+
+        try:
+            avatar_url = self._copy_avatar_file(source)
+            self.auth_service.update_avatar(self.current_user["user_id"], avatar_url)
+        except Exception as exc:
+            QMessageBox.critical(self, "更换头像失败", str(exc))
+            return
+
+        self.current_user["avatar_url"] = avatar_url
+        self.header.set_avatar(avatar_url)
+        QMessageBox.information(self, "头像已更新", "新的头像已经保存。")
+
+    def _copy_avatar_file(self, source):
+        AVATAR_DIR.mkdir(parents=True, exist_ok=True)
+        user_id = self.current_user["user_id"]
+        suffix = source.suffix.lower()
+        target = AVATAR_DIR / f"user_{user_id}_{int(time.time())}{suffix}"
+        shutil.copy2(source, target)
+        return str(target.relative_to(PROJECT_ROOT)).replace("\\", "/")
+
+    def _fallback_avatar_pixmap(self, size):
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(2, 2, size - 4, size - 4)
+        gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+        gradient.setColorAt(0, QColor("#F8EAD2"))
+        gradient.setColorAt(1, QColor("#B8C09E"))
+        painter.setBrush(gradient)
+        painter.setPen(QPen(QColor("#D6C5AA"), 2))
+        painter.drawRoundedRect(rect, 42, 42)
+        painter.setPen(QColor("#2F2A24"))
+        font = QFont(self.font())
+        font.setPointSize(96)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, self.current_user.get("username", "U")[:1].upper())
+        painter.end()
+        return pixmap

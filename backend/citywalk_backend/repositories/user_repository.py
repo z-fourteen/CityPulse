@@ -35,3 +35,13 @@ class UserRepository:
             cursor.execute(sql, (user_id,))
             return cursor.rowcount
 
+    def update_avatar(self, user_id, avatar_url):
+        sql = """
+            UPDATE `User`
+            SET `avatar_url` = %s
+            WHERE `user_id` = %s
+        """
+        with get_cursor(commit=True) as cursor:
+            cursor.execute(sql, (avatar_url, user_id))
+            return cursor.rowcount
+
