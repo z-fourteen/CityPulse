@@ -679,30 +679,32 @@ QLabel#homeHeadline {
 }
 
 QFrame#homeCreatePrompt {
-    background: rgba(255, 250, 241, 228);
-    border: 1px solid rgba(151, 101, 45, 92);
-    border-radius: 8px;
+    background: rgba(255, 250, 241, 205);
+    border: 1px solid rgba(151, 101, 45, 45);
+    border-radius: 12px;
 }
 
 QLabel#homeCreatePromptSideText {
     color: #6b6055;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
 }
 
 QPushButton#homeCreatePromptButton {
-    background: #944717;
+    background-color: #944717;
     border: 1px solid #853f14;
-    border-radius: 17px;
+    border-radius: 16px;
     color: #fffaf3;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 800;
-    min-width: 92px;
-    padding: 9px 16px;
+    min-width: 84px;
+    min-height: 32px;
+    max-height: 32px;
+    padding: 0 14px;
 }
 
 QPushButton#homeCreatePromptButton:hover {
-    background: #873f13;
+    background-color: #873f13;
     border-color: #77370f;
 }
 
