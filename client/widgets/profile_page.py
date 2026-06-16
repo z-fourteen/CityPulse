@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import shutil
 import time
 
@@ -590,6 +591,7 @@ class FootprintMap(QWidget):
         self.active_route = None
         self.static_provider = StaticAMapProvider()
         self.static_pixmap = QPixmap()
+        self.static_error = ""
         self._network = QNetworkAccessManager(self)
         self.setObjectName("footprintMap")
         self.setMinimumHeight(330)
@@ -599,6 +601,7 @@ class FootprintMap(QWidget):
         self.routes = routes
         self.active_route = routes[0] if routes else None
         self.static_pixmap = QPixmap()
+        self.static_error = ""
         self._load_static_map()
         self.update()
 
@@ -639,6 +642,8 @@ class FootprintMap(QWidget):
             self._draw_info_card(painter, rect)
         elif not self.routes:
             self._draw_empty_state(painter, rect)
+        if self.static_error:
+            self._draw_static_error(painter, rect)
 
     def _scaled_points(self, map_rect):
         points = []
@@ -718,17 +723,45 @@ class FootprintMap(QWidget):
     def _load_static_map(self):
         url = self.static_provider.footprint_url(self.routes, size=(760, 360))
         if not url:
+            self.static_error = "AMAP_WEB_SERVICE_KEY 未配置，或足迹缺少有效经纬度。"
             return
         reply = self._network.get(QNetworkRequest(QUrl(url)))
         reply.finished.connect(lambda reply=reply: self._static_map_loaded(reply))
 
     def _static_map_loaded(self, reply):
         data = reply.readAll()
+        error = reply.errorString() if reply.error() else ""
         reply.deleteLater()
         pixmap = QPixmap()
         if pixmap.loadFromData(data):
             self.static_pixmap = pixmap
+            self.static_error = ""
             self.update()
+            return
+        self.static_error = self._static_error_text(bytes(data), error)
+        self.update()
+
+    def _static_error_text(self, data, network_error=""):
+        if network_error:
+            return f"高德静态图网络错误：{network_error}"
+        try:
+            payload = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return "高德静态图返回内容不是图片。"
+        info = payload.get("info") or "UNKNOWN_ERROR"
+        infocode = payload.get("infocode")
+        return f"高德静态图加载失败：{info}" + (f" ({infocode})" if infocode else "")
+
+    def _draw_static_error(self, painter, rect):
+        box = QRectF(rect.left() + 22, rect.top() + 18, min(520, rect.width() - 44), 52)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(255, 250, 239, 226))
+        painter.drawRoundedRect(box, 9, 9)
+        painter.setPen(QColor("#6b3b18"))
+        font = QFont(self.font())
+        font.setPointSize(9)
+        painter.setFont(font)
+        painter.drawText(box.adjusted(12, 6, -12, -6), Qt.AlignmentFlag.AlignVCenter, self.static_error)
 
     def _paint_static_map(self, painter, rect):
         path = QPainterPath()

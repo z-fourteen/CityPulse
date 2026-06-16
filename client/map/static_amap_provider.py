@@ -7,7 +7,7 @@ class StaticAMapProvider:
     endpoint = "https://restapi.amap.com/v3/staticmap"
 
     def is_configured(self):
-        return bool((amap_config.web_service_key or amap_config.web_key).strip())
+        return bool(amap_config.web_service_key.strip())
 
     def route_url(self, pois, size=(520, 360), zoom=None):
         points = self._valid_points(pois)
@@ -41,7 +41,7 @@ class StaticAMapProvider:
 
     def _base_params(self, size, zoom=None):
         params = {
-            "key": amap_config.web_service_key or amap_config.web_key,
+            "key": amap_config.web_service_key,
             "size": f"{int(size[0])}*{int(size[1])}",
             "scale": 2,
         }
