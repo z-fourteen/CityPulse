@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import (
 
 from citywalk_backend.services.collection_service import CollectionService
 from citywalk_backend.services.route_service import RouteService
-from client.widgets.explore_map_canvas import ExploreMapCanvas
+from client.widgets.explore_map_view import ExploreMapView
 from client.widgets.route_detail_widget import RouteDetailWidget
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
@@ -281,7 +281,7 @@ class RelatedRoutePanel(QFrame):
 class ExploreMapStage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.map = ExploreMapCanvas(self)
+        self.map = ExploreMapView(self)
         self.mood_bar = MoodFilterBar(self)
         self.heat_panel = HeatModePanel(self)
         self.bottom_sheet = PlaceBottomSheet(self)
@@ -327,6 +327,8 @@ class ExploreMapStage(QWidget):
 
 
 class ExplorePage(QWidget):
+    home_requested = pyqtSignal()
+
     def __init__(self, current_user, parent=None):
         super().__init__(parent)
         self.current_user = current_user
@@ -340,6 +342,7 @@ class ExplorePage(QWidget):
         self.current_mood = "all"
         self.heat_mode = "hot"
         self.is_collected = False
+        self.return_target = "map"
         self._build_ui()
         self.refresh()
 
@@ -363,7 +366,7 @@ class ExplorePage(QWidget):
         self.related_panel.route_selected.connect(self.open_route)
 
         self.detail = RouteDetailWidget()
-        self.detail.back_requested.connect(lambda: self.pages.setCurrentWidget(self.stage))
+        self.detail.back_requested.connect(self._return_from_detail)
         self.detail.favorite_toggled.connect(self._toggle_favorite)
         self.detail.review_submitted.connect(self._submit_review)
         self.detail.refresh_requested.connect(self._refresh_current_route)
@@ -372,9 +375,10 @@ class ExplorePage(QWidget):
         detail_layout = QVBoxLayout(detail_shell)
         detail_layout.setContentsMargins(24, 20, 24, 24)
         detail_layout.setSpacing(10)
-        back_button = QPushButton("返回探索地图")
+        back_button = QPushButton("返回")
         back_button.setObjectName("linkButton")
-        back_button.clicked.connect(lambda: self.pages.setCurrentWidget(self.stage))
+        back_button.clicked.connect(self._return_from_detail)
+        self.back_button = back_button
         detail_layout.addWidget(back_button, alignment=Qt.AlignmentFlag.AlignLeft)
         detail_layout.addWidget(self.detail, 1)
         self.detail_shell = detail_shell
@@ -396,10 +400,30 @@ class ExplorePage(QWidget):
             self.points = []
             self.map.set_points([])
 
-    def open_route(self, route_id):
+    def open_route(self, route_id, return_target="map"):
         self.current_route_id = route_id
+        self.return_target = return_target
+        self._update_back_label()
         self.pages.setCurrentWidget(self.detail_shell)
         self._load_route_detail_into_panel(route_id)
+
+    def show_map(self):
+        self.return_target = "map"
+        self.pages.setCurrentWidget(self.stage)
+
+    def _return_from_detail(self):
+        if self.return_target == "home":
+            self.home_requested.emit()
+        else:
+            self.pages.setCurrentWidget(self.stage)
+
+    def _update_back_label(self):
+        if self.return_target == "home":
+            self.back_button.setText("返回首页")
+            self.detail.set_back_tooltip("返回首页")
+        else:
+            self.back_button.setText("返回探索地图")
+            self.detail.set_back_tooltip("返回探索地图")
 
     def _load_route_details(self):
         self.route_details = {}

@@ -188,7 +188,7 @@ class HeroStage(QWidget):
         self.back_button = QToolButton(self)
         self.back_button.setObjectName("routeDetailFloatButton")
         self.back_button.setText("‹")
-        self.back_button.setToolTip("返回探索地图")
+        self.back_button.setToolTip("返回首页")
         self.back_button.clicked.connect(self.back_requested.emit)
 
         self.share_button = QToolButton(self)
@@ -254,6 +254,9 @@ class HeroStage(QWidget):
         self.favorite_button.setChecked(is_collected)
         self.favorite_button.setText("●" if is_collected else "○")
         self.favorite_button.setToolTip("已装订至你的个人主页书架" if is_collected else "装订到书架")
+
+    def set_back_tooltip(self, text):
+        self.back_button.setToolTip(text)
 
     def resizeEvent(self, event):
         margin = 18
@@ -773,6 +776,9 @@ class RouteDetailWidget(RouteDetailPaper):
         self.hero.set_collected(is_collected)
         if is_collected:
             self._show_toast("已装订至你的个人主页书架")
+
+    def set_back_tooltip(self, text):
+        self.hero.set_back_tooltip(text)
 
     def _set_tab(self, index):
         self.stack.setCurrentIndex(index)

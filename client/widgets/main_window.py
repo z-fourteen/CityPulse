@@ -59,10 +59,11 @@ class MainWindow(QMainWindow):
             self.audit_index = self.stack.count()
             self.stack.addWidget(self.audit_page)
 
-        self.home_page.explore_requested.connect(lambda: self.switch_page(self.explore_index))
+        self.home_page.explore_requested.connect(self.open_explore)
         self.home_page.publish_requested.connect(lambda: self.switch_page(self.publish_index))
-        self.home_page.route_selected.connect(self.open_route)
-        self.profile_page.route_selected.connect(self.open_route)
+        self.home_page.route_selected.connect(lambda route_id: self.open_route(route_id, return_target="home"))
+        self.route_list_widget.home_requested.connect(lambda: self.switch_page(self.home_index))
+        self.profile_page.route_selected.connect(lambda route_id: self.open_route(route_id, return_target="home"))
         self.publish_route_page.route_submitted.connect(self._route_submitted)
 
         root_layout.addWidget(self._build_sidebar())
@@ -110,9 +111,13 @@ class MainWindow(QMainWindow):
             page_names[self.audit_index] = "审核"
         self.statusBar().showMessage(page_names.get(index, "CityPulse"), 1200)
 
-    def open_route(self, route_id):
+    def open_explore(self):
+        self.route_list_widget.show_map()
         self.switch_page(self.explore_index)
-        self.route_list_widget.open_route(route_id)
+
+    def open_route(self, route_id, return_target="home"):
+        self.switch_page(self.explore_index)
+        self.route_list_widget.open_route(route_id, return_target=return_target)
 
     def _route_submitted(self, route_id):
         self.profile_page.footprints.refresh()
@@ -136,7 +141,7 @@ class MainWindow(QMainWindow):
 
         explore_button = QPushButton("探索地点")
         explore_button.setObjectName("navButton")
-        explore_button.clicked.connect(lambda: self.switch_page(self.explore_index))
+        explore_button.clicked.connect(self.open_explore)
 
         publish_button = QPushButton("发布路线")
         publish_button.setObjectName("navButton")
