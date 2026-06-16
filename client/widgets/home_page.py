@@ -41,9 +41,9 @@ from client.widgets.menu_utils import polish_menu_popup
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-ROUTE_CARD_ESTIMATED_HEIGHT = 320
+ROUTE_CARD_ESTIMATED_HEIGHT = 448
 ROUTE_CARD_OVERSCAN = 3
-ROUTE_COVER_TARGET_HEIGHT = 176
+ROUTE_COVER_TARGET_HEIGHT = 248
 ROUTE_COVER_TARGET_WIDTH = 640
 
 
@@ -670,21 +670,21 @@ class VirtualRouteCard(QFrame):
         self.title_label = QLabel("")
         self.title_label.setObjectName("homeRouteTitle")
         self.title_label.setWordWrap(True)
-        self.title_label.setMaximumHeight(52)
+        self.title_label.setMaximumHeight(62)
 
         self.meta_label = QLabel("")
         self.meta_label.setObjectName("homeRouteMeta")
 
         self.flow = RouteFlowWidget([])
 
-        self.detail_button = QPushButton("鏌ョ湅璺嚎")
+        self.detail_button = QPushButton("查看路线")
         self.detail_button.setObjectName("homeRouteLink")
         self.detail_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.detail_button.clicked.connect(self._emit_click)
 
         body = QVBoxLayout()
-        body.setContentsMargins(16, 12, 16, 14)
-        body.setSpacing(8)
+        body.setContentsMargins(20, 18, 20, 20)
+        body.setSpacing(12)
         body.addWidget(self.title_label)
         body.addWidget(self.meta_label)
         body.addWidget(self.flow)
@@ -709,7 +709,7 @@ class VirtualRouteCard(QFrame):
         self.title_label.setText(self.route.get("route_name") or "")
         distance = self._format_distance(self.route.get("total_distance"))
         duration = self._format_duration(self.route.get("estimated_duration"))
-        self.meta_label.setText(f"馃搹 {distance}  |  鈴?{duration}")
+        self.meta_label.setText(f"距离 {distance} · 耗时 {duration}")
         self.flow.nodes = list(nodes or [])[:4]
         self.flow.progress = 0.0
         self.flow.update()
@@ -743,13 +743,13 @@ class VirtualRouteCard(QFrame):
         try:
             return f"{float(value):.1f} km"
         except (TypeError, ValueError):
-            return "鏈煡璺濈"
+            return "未知距离"
 
     def _format_duration(self, value):
         try:
             minutes = int(value)
         except (TypeError, ValueError):
-            return "鏈煡鑰楁椂"
+            return "未知耗时"
         if minutes >= 60:
             hours = minutes / 60
             return f"{hours:.1f} h"
@@ -1250,7 +1250,7 @@ class HomePage(PaperCanvas):
 
     def _route_nodes_for_route(self, route):
         return self.route_nodes.get(route["route_id"]) or [
-            route.get("city_name", "\u57ce\u5e02")
+            route.get("city_name", "城市")
         ]
 
     def _route_tag(self, route):
@@ -1266,14 +1266,14 @@ class HomePage(PaperCanvas):
             collect_count = 0
 
         if rating >= 4.7:
-            return "\u4eba\u6587\u9ad8\u5206"
+            return "人文高分"
         if collect_count >= 2:
-            return "\u6536\u85cf\u5347\u6e29"
+            return "收藏升温"
         if distance <= 3:
-            return "\u8f7b\u677e\u6162\u884c"
+            return "轻松慢行"
         if 90 <= duration <= 180:
-            return "\u9002\u5b9c\u5348\u540e"
-        return "\u672c\u5468\u4e3b\u63a8"
+            return "适宜午后"
+        return "本周主推"
 
     def _queue_load_more_if_needed(self):
         if not self.main_scroll or not self._has_more_routes or self._is_loading_more:
