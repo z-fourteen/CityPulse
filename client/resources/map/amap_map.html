@@ -129,6 +129,18 @@
       }
     }
 
+    function notifyReady() {
+      if (bridge && bridge.mapReady) {
+        bridge.mapReady();
+      }
+    }
+
+    function notifyFailed(message) {
+      if (bridge && bridge.mapFailed) {
+        bridge.mapFailed(String(message || "AMap failed to load"));
+      }
+    }
+
     function markerClassFor(point) {
       return point.marker_type === "footstep" ? "citypulse-footstep" : "citypulse-marker";
     }
@@ -256,7 +268,9 @@
         });
         map.addControl(new AMap.Scale());
         map.addControl(new AMap.ToolBar({ position: "RB" }));
+        notifyReady();
       };
+      script.onerror = () => notifyFailed("AMap script failed to load");
       document.head.appendChild(script);
     }
 
