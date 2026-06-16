@@ -363,6 +363,7 @@ class ExplorePage(QWidget):
         self.related_panel.route_selected.connect(self.open_route)
 
         self.detail = RouteDetailWidget()
+        self.detail.back_requested.connect(lambda: self.pages.setCurrentWidget(self.stage))
         self.detail.favorite_toggled.connect(self._toggle_favorite)
         self.detail.review_submitted.connect(self._submit_review)
         self.detail.refresh_requested.connect(self._refresh_current_route)

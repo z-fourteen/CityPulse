@@ -272,6 +272,303 @@ QWidget#publishPaperCanvas {
     background: #E7DBC2;
 }
 
+QWidget#routeDetailPaper,
+QWidget#routeDetailContent {
+    background: #E7DBC2;
+}
+
+QScrollArea#routeDetailScroll,
+QScrollArea#routeDetailScroll QWidget {
+    background: transparent;
+    border: none;
+}
+
+QToolButton#routeDetailFloatButton {
+    background: rgba(255, 250, 239, 190);
+    border: 1px solid rgba(255, 255, 255, 150);
+    border-radius: 21px;
+    color: #2C251E;
+    font-size: 25px;
+    font-weight: 800;
+    padding: 0;
+}
+
+QToolButton#routeDetailFloatButton:hover {
+    background: rgba(255, 250, 239, 232);
+    border-color: rgba(61, 79, 65, 130);
+}
+
+QToolButton#routeDetailFloatButton:disabled {
+    color: rgba(44, 37, 30, 85);
+}
+
+QToolButton#routeDetailBinderButton {
+    background: rgba(255, 250, 239, 196);
+    border: 2px solid rgba(145, 107, 54, 155);
+    border-radius: 22px;
+    color: #8A5F35;
+    font-size: 22px;
+    font-weight: 900;
+    padding: 0;
+}
+
+QToolButton#routeDetailBinderButton:hover {
+    background: rgba(255, 250, 239, 235);
+    border-color: #B68A46;
+}
+
+QToolButton#routeDetailBinderButton:checked {
+    background: rgba(214, 177, 107, 225);
+    border-color: #8A5F35;
+    color: #2C251E;
+}
+
+QFrame#routeDetailStatPanel {
+    background: rgba(255, 255, 255, 216);
+    border: 1px solid rgba(255, 255, 255, 170);
+    border-radius: 8px;
+}
+
+QFrame#routeDetailStatChip {
+    background: rgba(255, 250, 239, 130);
+    border: 1px solid rgba(214, 197, 170, 120);
+    border-radius: 7px;
+}
+
+QLabel#routeDetailStatTitle {
+    color: #8A5F35;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+QLabel#routeDetailStatValue {
+    color: #2C251E;
+    font-size: 15px;
+    font-weight: 900;
+}
+
+QPushButton#routeDetailCTA {
+    background: #3D4F41;
+    border: 3px solid rgba(255, 250, 239, 210);
+    border-radius: 27px;
+    color: #fffaf3;
+    font-size: 15px;
+    font-weight: 900;
+    padding: 0 22px;
+}
+
+QPushButton#routeDetailCTA:hover {
+    background: #314234;
+    border-color: #D6B16B;
+}
+
+QPushButton#routeDetailCTA:disabled {
+    background: #9ba090;
+    border-color: rgba(255, 250, 239, 150);
+}
+
+QLabel#routeDetailToast {
+    background: rgba(61, 79, 65, 216);
+    border: 1px solid rgba(255, 250, 239, 140);
+    border-radius: 17px;
+    color: #fffaf3;
+    font-size: 13px;
+    font-weight: 800;
+    padding: 8px 14px;
+}
+
+QFrame#routeDetailTabBar {
+    background: rgba(255, 253, 248, 160);
+    border: 1px solid rgba(214, 197, 170, 170);
+    border-radius: 8px;
+}
+
+QPushButton#routeDetailTabButton {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    color: #6B6055;
+    font-size: 15px;
+    font-weight: 800;
+    padding: 10px 18px;
+}
+
+QPushButton#routeDetailTabButton:hover {
+    color: #3D4F41;
+    background: rgba(255, 255, 255, 95);
+}
+
+QPushButton#routeDetailTabButton:checked {
+    background: rgba(255, 255, 255, 145);
+    color: #2C251E;
+}
+
+QStackedWidget#routeDetailStack {
+    background: transparent;
+    border: none;
+}
+
+QFrame#routeDetailIntroPanel {
+    background: rgba(255, 253, 248, 178);
+    border: 1px solid rgba(214, 197, 170, 170);
+    border-radius: 8px;
+}
+
+QLabel#routeDetailIntroText {
+    color: #2C251E;
+    font-size: 14px;
+    line-height: 150%;
+}
+
+QLabel#routeDetailTipText {
+    color: #6B6055;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+QWidget#routeLogbookTimeline {
+    background: transparent;
+}
+
+QFrame#routeLogbookCard {
+    background: rgba(255, 247, 232, 218);
+    border: 1px solid rgba(206, 186, 154, 175);
+    border-radius: 8px;
+}
+
+QFrame#routeLogbookCard:hover {
+    background: rgba(255, 252, 244, 240);
+    border-color: rgba(61, 79, 65, 160);
+}
+
+QLabel#routeLogbookNumber {
+    background: #3D4F41;
+    border-radius: 19px;
+    color: #fffaf3;
+    font-size: 13px;
+    font-weight: 900;
+}
+
+QLabel#routeLogbookTitle {
+    color: #2C251E;
+    font-size: 17px;
+    font-weight: 900;
+}
+
+QLabel#routeLogbookMeta {
+    color: #6B6055;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+QLabel#routeLogbookStory {
+    color: #3d342b;
+    font-family: "Georgia", "Microsoft YaHei", serif;
+    font-size: 14px;
+    line-height: 150%;
+}
+
+QLabel#routeLogbookWalk {
+    background: rgba(214, 177, 107, 122);
+    border: 1px solid rgba(138, 95, 53, 110);
+    border-radius: 13px;
+    color: #5d4023;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 5px 9px;
+}
+
+QWidget#routeDetailMiniMap {
+    background: transparent;
+}
+
+QLabel#routeDetailEmptyText {
+    background: rgba(255, 253, 248, 168);
+    border: 1px solid rgba(214, 197, 170, 170);
+    border-radius: 8px;
+    color: #73685D;
+    padding: 18px;
+}
+
+QFrame#routeCommentForm {
+    background: rgba(255, 253, 248, 182);
+    border: 1px solid rgba(214, 197, 170, 170);
+    border-radius: 8px;
+}
+
+QTextEdit#routeCommentInput {
+    background: rgba(255, 255, 255, 198);
+    border: 1px solid rgba(176, 158, 133, 150);
+    border-radius: 8px;
+    color: #2C251E;
+    padding: 9px;
+}
+
+QDoubleSpinBox#routeRatingInput {
+    min-width: 84px;
+    padding: 8px 12px;
+}
+
+QPushButton#routeCommentSubmit {
+    background: #944717;
+    border: 2px solid rgba(255, 250, 239, 190);
+    border-radius: 19px;
+    color: #fffaf3;
+    font-weight: 900;
+    padding: 9px 16px;
+}
+
+QPushButton#routeCommentSubmit:hover {
+    background: #873f13;
+    border-color: #D6B16B;
+}
+
+QScrollArea#routeCommentsScroll,
+QScrollArea#routeCommentsScroll QWidget {
+    background: transparent;
+    border: none;
+}
+
+QFrame#routeStampCommentCard,
+QFrame#routeStampCommentCardAlt {
+    background: rgba(255, 247, 232, 222);
+    border: 1px solid rgba(194, 169, 130, 170);
+    border-radius: 7px;
+}
+
+QFrame#routeStampCommentCardAlt {
+    background: rgba(255, 252, 242, 218);
+}
+
+QLabel#routeCommentName {
+    color: #2C251E;
+    font-size: 15px;
+    font-weight: 900;
+}
+
+QLabel#routeCommentScore {
+    color: #8A5F35;
+    font-size: 13px;
+    font-weight: 900;
+}
+
+QLabel#routeCommentBody {
+    color: #3f372f;
+    font-size: 14px;
+    line-height: 150%;
+}
+
+QLabel#routeCommentStamp {
+    background: rgba(148, 71, 23, 30);
+    border: 2px solid rgba(148, 71, 23, 125);
+    border-radius: 4px;
+    color: rgba(148, 71, 23, 180);
+    font-size: 13px;
+    font-weight: 900;
+    min-width: 78px;
+    padding: 5px 10px;
+}
+
 QFrame#publishPanel {
     background: rgba(255, 253, 248, 190);
     border: 1px solid rgba(214, 197, 170, 175);

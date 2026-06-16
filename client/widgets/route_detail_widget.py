@@ -1,20 +1,702 @@
-from PyQt6.QtCore import Qt, pyqtSignal
+from pathlib import Path
+
+from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import (
+    QButtonGroup,
     QDoubleSpinBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QSplitter,
+    QScrollArea,
+    QSizePolicy,
+    QStackedWidget,
     QTextEdit,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from client.widgets.map_placeholder_widget import MapPlaceholderWidget
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PAPER_TEXTURE = PROJECT_ROOT / "client" / "resources" / "auth" / "paper_texture.png"
+LEAF_SHADOW_LEFT = PROJECT_ROOT / "client" / "resources" / "auth" / "leaf_shadow_left.png"
+LEAF_SHADOW_RIGHT = PROJECT_ROOT / "client" / "resources" / "auth" / "leaf_shadow_right.png"
 
 
-class RouteDetailWidget(QWidget):
+def _asset_path(raw_path):
+    if not raw_path:
+        return None
+    cleaned = str(raw_path).replace("\\", "/").lstrip("/")
+    candidate = PROJECT_ROOT / cleaned
+    return candidate if candidate.exists() else None
+
+
+def _duration_text(minutes):
+    try:
+        value = int(minutes or 0)
+    except (TypeError, ValueError):
+        value = 0
+    if value < 60:
+        return f"{value} 分钟"
+    hours = value / 60
+    return f"约 {hours:.1f} 小时"
+
+
+class RouteDetailPaper(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.texture = QPixmap(str(PAPER_TEXTURE))
+        self.left_shadow = QPixmap(str(LEAF_SHADOW_LEFT))
+        self.right_shadow = QPixmap(str(LEAF_SHADOW_RIGHT))
+        self.setObjectName("routeDetailPaper")
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#E7DBC2"))
+        if not self.texture.isNull():
+            painter.setOpacity(0.22)
+            painter.drawTiledPixmap(self.rect(), self.texture)
+            painter.setOpacity(1)
+
+        if not self.left_shadow.isNull():
+            painter.setOpacity(0.13)
+            scaled = self.left_shadow.scaledToHeight(
+                min(460, max(240, self.height() // 2)),
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            painter.drawPixmap(-70, max(190, self.height() // 2), scaled)
+            painter.setOpacity(1)
+
+        if not self.right_shadow.isNull():
+            painter.setOpacity(0.16)
+            scaled = self.right_shadow.scaledToHeight(
+                min(520, max(260, self.height() // 2)),
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            painter.drawPixmap(self.width() - scaled.width() + 80, 60, scaled)
+            painter.setOpacity(1)
+
+        painter.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        for y in range(28, self.height(), 38):
+            painter.drawLine(0, y, self.width(), y + 8)
+        super().paintEvent(event)
+
+
+class HeroImage(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.pixmap = QPixmap()
+        self.title = "选择一条路线"
+        self.subtitle = "让城市把脚步慢慢展开"
+        self.setMinimumHeight(250)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def set_route(self, route):
+        self.title = route.get("route_name", "未命名路线")
+        self.subtitle = f"{route.get('city_name', '城市')} · {route.get('theme_name', '漫游')}"
+        image_path = _asset_path(route.get("cover_image_url"))
+        self.pixmap = QPixmap(str(image_path)) if image_path else QPixmap()
+        self.update()
+
+    def clear(self):
+        self.pixmap = QPixmap()
+        self.title = "选择一条路线"
+        self.subtitle = "让城市把脚步慢慢展开"
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        path = QPainterPath()
+        path.addRoundedRect(rect, 8, 8)
+        painter.setClipPath(path)
+
+        if self.pixmap.isNull():
+            gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            gradient.setColorAt(0, QColor("#d9b37b"))
+            gradient.setColorAt(0.52, QColor("#8f7653"))
+            gradient.setColorAt(1, QColor("#3D4F41"))
+            painter.fillRect(rect, gradient)
+            painter.setPen(QPen(QColor(255, 250, 239, 46), 1))
+            for x in range(-40, self.width(), 54):
+                painter.drawLine(x, 0, x + 180, self.height())
+        else:
+            scaled = self.pixmap.scaled(
+                self.size(),
+                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            painter.drawPixmap((self.width() - scaled.width()) // 2, (self.height() - scaled.height()) // 2, scaled)
+
+        shade = QLinearGradient(rect.topLeft(), rect.bottomLeft())
+        shade.setColorAt(0, QColor(20, 18, 14, 44))
+        shade.setColorAt(0.58, QColor(20, 18, 14, 48))
+        shade.setColorAt(1, QColor(20, 18, 14, 132))
+        painter.fillRect(rect, shade)
+        painter.setClipping(False)
+        painter.setPen(QPen(QColor(255, 250, 239, 155), 1))
+        painter.drawRoundedRect(rect, 8, 8)
+
+        painter.setPen(QColor("#FFF9EC"))
+        title_font = QFont(self.font())
+        title_font.setPointSize(25)
+        title_font.setBold(True)
+        painter.setFont(title_font)
+        title = painter.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, self.width() - 72)
+        painter.drawText(QRectF(34, self.height() - 104, self.width() - 68, 42), Qt.AlignmentFlag.AlignLeft, title)
+
+        subtitle_font = QFont(self.font())
+        subtitle_font.setPointSize(12)
+        subtitle_font.setBold(True)
+        painter.setFont(subtitle_font)
+        painter.setPen(QColor(255, 248, 232, 220))
+        subtitle = painter.fontMetrics().elidedText(self.subtitle, Qt.TextElideMode.ElideRight, self.width() - 72)
+        painter.drawText(QRectF(36, self.height() - 62, self.width() - 72, 26), Qt.AlignmentFlag.AlignLeft, subtitle)
+
+
+class StatChip(QFrame):
+    def __init__(self, title, value, parent=None):
+        super().__init__(parent)
+        self.setObjectName("routeDetailStatChip")
+        title_label = QLabel(title)
+        title_label.setObjectName("routeDetailStatTitle")
+        value_label = QLabel(value)
+        value_label.setObjectName("routeDetailStatValue")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 9, 12, 9)
+        layout.setSpacing(2)
+        layout.addWidget(title_label)
+        layout.addWidget(value_label)
+
+
+class HeroStage(QWidget):
+    back_requested = pyqtSignal()
+    navigate_requested = pyqtSignal()
+    share_requested = pyqtSignal()
+    favorite_toggled = pyqtSignal()
+    refresh_requested = pyqtSignal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMinimumHeight(340)
+        self.hero = HeroImage(self)
+        self.back_button = QToolButton(self)
+        self.back_button.setObjectName("routeDetailFloatButton")
+        self.back_button.setText("‹")
+        self.back_button.setToolTip("返回探索地图")
+        self.back_button.clicked.connect(self.back_requested.emit)
+
+        self.share_button = QToolButton(self)
+        self.share_button.setObjectName("routeDetailFloatButton")
+        self.share_button.setText("↗")
+        self.share_button.setToolTip("分享路线")
+        self.share_button.clicked.connect(self.share_requested.emit)
+
+        self.favorite_button = QToolButton(self)
+        self.favorite_button.setObjectName("routeDetailBinderButton")
+        self.favorite_button.setText("○")
+        self.favorite_button.setCheckable(True)
+        self.favorite_button.setToolTip("装订到书架")
+        self.favorite_button.clicked.connect(self.favorite_toggled.emit)
+
+        self.refresh_button = QToolButton(self)
+        self.refresh_button.setObjectName("routeDetailFloatButton")
+        self.refresh_button.setText("↻")
+        self.refresh_button.setToolTip("刷新路线详情")
+        self.refresh_button.clicked.connect(self.refresh_requested.emit)
+
+        self.stat_panel = QFrame(self)
+        self.stat_panel.setObjectName("routeDetailStatPanel")
+        self.stat_grid = QGridLayout(self.stat_panel)
+        self.stat_grid.setContentsMargins(14, 12, 14, 12)
+        self.stat_grid.setHorizontalSpacing(8)
+        self.stat_grid.setVerticalSpacing(8)
+
+        self.cta_button = QPushButton("开启漫游导航", self)
+        self.cta_button.setObjectName("routeDetailCTA")
+        self.cta_button.clicked.connect(self.navigate_requested.emit)
+
+        self._route_loaded = False
+        self.set_enabled(False)
+
+    def set_enabled(self, enabled):
+        self._route_loaded = enabled
+        self.favorite_button.setEnabled(enabled)
+        self.refresh_button.setEnabled(enabled)
+        self.share_button.setEnabled(enabled)
+        self.cta_button.setEnabled(enabled)
+
+    def set_route(self, route, is_collected=False):
+        self.hero.set_route(route)
+        self.set_enabled(True)
+        self.set_collected(is_collected)
+        self._set_stats(
+            [
+                ("路程", f"{route.get('total_distance') or 0} km"),
+                ("用时", _duration_text(route.get("estimated_duration"))),
+                ("树荫", self._shade_text(route)),
+                ("评分", f"{route.get('avg_rating') or 0} / 5"),
+            ]
+        )
+
+    def clear(self):
+        self.hero.clear()
+        self.set_enabled(False)
+        self._set_stats([("路程", "--"), ("用时", "--"), ("树荫", "--"), ("评分", "--")])
+        self.set_collected(False)
+
+    def set_collected(self, is_collected):
+        self.favorite_button.setChecked(is_collected)
+        self.favorite_button.setText("●" if is_collected else "○")
+        self.favorite_button.setToolTip("已装订至你的个人主页书架" if is_collected else "装订到书架")
+
+    def resizeEvent(self, event):
+        margin = 18
+        self.hero.setGeometry(0, 0, self.width(), max(250, self.height() - 64))
+        self.back_button.setGeometry(margin, 18, 42, 42)
+        self.share_button.setGeometry(self.width() - 60, 18, 42, 42)
+        self.refresh_button.setGeometry(self.width() - 108, 18, 42, 42)
+        self.favorite_button.setGeometry(self.width() - 158, 18, 44, 44)
+
+        stat_width = min(560, max(390, self.width() - 240))
+        self.stat_panel.setGeometry(self.width() - stat_width - 22, self.hero.height() - 56, stat_width, 92)
+        self.cta_button.setGeometry(24, self.hero.height() - 34, 176, 54)
+        for widget in (self.stat_panel, self.cta_button, self.back_button, self.share_button, self.favorite_button, self.refresh_button):
+            widget.raise_()
+        super().resizeEvent(event)
+
+    def _set_stats(self, stats):
+        while self.stat_grid.count():
+            item = self.stat_grid.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+        for index, (title, value) in enumerate(stats):
+            self.stat_grid.addWidget(StatChip(title, value), index // 4, index % 4)
+
+    def _shade_text(self, route):
+        text = " ".join(
+            str(route.get(key) or "")
+            for key in ("route_name", "theme_name", "description", "detail_description", "tips")
+        )
+        shade_words = ("树", "荫", "公园", "湖", "自然", "绿", "梧桐")
+        score = 62 + min(4, sum(1 for word in shade_words if word in text)) * 6
+        return f"{score}%"
+
+
+class DetailTabBar(QFrame):
+    tab_changed = pyqtSignal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("routeDetailTabBar")
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setSpacing(6)
+        for index, label in enumerate(("漫游路书", "街头碎念")):
+            button = QPushButton(label)
+            button.setObjectName("routeDetailTabButton")
+            button.setCheckable(True)
+            button.clicked.connect(lambda checked=False, index=index: self.tab_changed.emit(index))
+            self.group.addButton(button, index)
+            layout.addWidget(button)
+            if index == 0:
+                button.setChecked(True)
+
+    def set_index(self, index):
+        button = self.group.button(index)
+        if button:
+            button.setChecked(True)
+
+
+class MiniRouteMap(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("routeDetailMiniMap")
+        self.pois = []
+        self.active_poi_id = None
+        self.setMinimumHeight(300)
+
+    def set_route(self, pois):
+        self.pois = pois or []
+        self.active_poi_id = self.pois[0]["poi_id"] if self.pois else None
+        self.update()
+
+    def focus_poi(self, poi_id):
+        self.active_poi_id = poi_id
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+        gradient.setColorAt(0, QColor("#fff6df"))
+        gradient.setColorAt(0.55, QColor("#dbc49a"))
+        gradient.setColorAt(1, QColor("#c6a372"))
+        painter.setBrush(gradient)
+        painter.setPen(QPen(QColor(154, 117, 71, 112), 1))
+        painter.drawRoundedRect(rect, 8, 8)
+
+        painter.setPen(QPen(QColor(87, 71, 51, 44), 1, Qt.PenStyle.DashLine))
+        for y in range(42, self.height(), 52):
+            painter.drawLine(24, y, self.width() - 24, y + 22)
+        for x in range(44, self.width(), 72):
+            painter.drawLine(x, 22, x - 18, self.height() - 24)
+
+        points = self._points()
+        if len(points) >= 2:
+            painter.setPen(QPen(QColor("#3D4F41"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            for start, end in zip(points, points[1:]):
+                painter.drawLine(start[1], end[1])
+
+        for index, (poi, point) in enumerate(points, start=1):
+            active = poi.get("poi_id") == self.active_poi_id
+            painter.setBrush(QColor("#3D4F41") if active else QColor("#8A5F35"))
+            painter.setPen(QPen(QColor("#fff9ec"), 2 if active else 1.2))
+            radius = 9 if active else 6
+            painter.drawEllipse(point, radius, radius)
+            painter.setPen(QColor("#2C251E"))
+            font = QFont(self.font())
+            font.setPointSize(8)
+            font.setBold(active)
+            painter.setFont(font)
+            painter.drawText(QRectF(point.x() + 9, point.y() - 13, 92, 24), Qt.AlignmentFlag.AlignVCenter, str(index))
+
+        painter.setPen(QColor("#2C251E"))
+        title_font = QFont(self.font())
+        title_font.setPointSize(13)
+        title_font.setBold(True)
+        painter.setFont(title_font)
+        painter.drawText(QRectF(18, 14, self.width() - 36, 28), Qt.AlignmentFlag.AlignLeft, "复古漫游地图")
+
+        active = next((poi for poi in self.pois if poi.get("poi_id") == self.active_poi_id), None)
+        subtitle = active.get("poi_name") if active else "移动到路书节点，地图会亮起脚印"
+        painter.setPen(QColor("#665D52"))
+        subtitle_font = QFont(self.font())
+        subtitle_font.setPointSize(9)
+        painter.setFont(subtitle_font)
+        painter.drawText(
+            QRectF(18, self.height() - 44, self.width() - 36, 28),
+            Qt.AlignmentFlag.AlignLeft,
+            painter.fontMetrics().elidedText(subtitle, Qt.TextElideMode.ElideRight, self.width() - 42),
+        )
+
+    def _points(self):
+        if not self.pois:
+            return []
+        rect = QRectF(self.rect()).adjusted(42, 64, -72, -64)
+        lats = [float(poi.get("latitude") or 0) for poi in self.pois]
+        lngs = [float(poi.get("longitude") or 0) for poi in self.pois]
+        min_lat, max_lat = min(lats), max(lats)
+        min_lng, max_lng = min(lngs), max(lngs)
+        lat_span = max(max_lat - min_lat, 0.0001)
+        lng_span = max(max_lng - min_lng, 0.0001)
+        points = []
+        for poi in self.pois:
+            lat = float(poi.get("latitude") or 0)
+            lng = float(poi.get("longitude") or 0)
+            x = rect.left() + (lng - min_lng) / lng_span * rect.width()
+            y = rect.bottom() - (lat - min_lat) / lat_span * rect.height()
+            points.append((poi, QPointF(x, y)))
+        return points
+
+
+class LogbookCard(QFrame):
+    selected = pyqtSignal(int)
+
+    def __init__(self, index, poi, parent=None):
+        super().__init__(parent)
+        self.poi = poi
+        self.poi_id = poi.get("poi_id")
+        self.setObjectName("routeLogbookCard")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMouseTracking(True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+        number = QLabel(f"{index:02d}")
+        number.setObjectName("routeLogbookNumber")
+        number.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        number.setFixedSize(38, 38)
+
+        title = QLabel(poi.get("poi_name", "城市角落"))
+        title.setObjectName("routeLogbookTitle")
+        title.setWordWrap(True)
+
+        meta_bits = [poi.get("category_name"), poi.get("address")]
+        meta = QLabel(" · ".join(bit for bit in meta_bits if bit) or "沿途停靠点")
+        meta.setObjectName("routeLogbookMeta")
+        meta.setWordWrap(True)
+
+        note = poi.get("note") or poi.get("description") or "这里还没有写下碎念，适合留给下一次路过时补上。"
+        story = QLabel(f"“{note}”")
+        story.setObjectName("routeLogbookStory")
+        story.setWordWrap(True)
+
+        walk = QLabel(self._walk_text(poi))
+        walk.setObjectName("routeLogbookWalk")
+
+        top = QHBoxLayout()
+        top.setContentsMargins(0, 0, 0, 0)
+        top.setSpacing(10)
+        top.addWidget(number)
+        top.addWidget(title, 1)
+        top.addWidget(walk)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(6)
+        layout.addLayout(top)
+        layout.addWidget(meta)
+        layout.addWidget(story)
+
+    def enterEvent(self, event):
+        self.selected.emit(self.poi_id)
+        super().enterEvent(event)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.selected.emit(self.poi_id)
+        super().mousePressEvent(event)
+
+    def _walk_text(self, poi):
+        distance = float(poi.get("segment_distance") or 0)
+        minutes = int(poi.get("estimated_time") or 0)
+        if distance <= 0 and minutes <= 0:
+            return "起点"
+        parts = []
+        if distance > 0:
+            parts.append(f"{distance:.1f} km")
+        if minutes > 0:
+            parts.append(f"{minutes} min")
+        return " / ".join(parts)
+
+
+class LogbookTimeline(QWidget):
+    poi_selected = pyqtSignal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.pois = []
+        self.setObjectName("routeLogbookTimeline")
+        self.layout = QVBoxLayout(self)
+        self.layout.setContentsMargins(20, 8, 2, 8)
+        self.layout.setSpacing(12)
+
+    def set_pois(self, pois):
+        self.pois = pois or []
+        while self.layout.count():
+            item = self.layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+        if not self.pois:
+            empty = QLabel("这条路线暂时没有路书节点。")
+            empty.setObjectName("routeDetailEmptyText")
+            empty.setWordWrap(True)
+            self.layout.addWidget(empty)
+        else:
+            for index, poi in enumerate(self.pois, start=1):
+                card = LogbookCard(index, poi)
+                card.selected.connect(self.poi_selected.emit)
+                self.layout.addWidget(card)
+        self.layout.addStretch()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.pois:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor("#3D4F41"), 2, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap))
+        painter.drawLine(11, 28, 11, max(28, self.height() - 36))
+
+
+class LogbookSection(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.timeline = LogbookTimeline()
+        self.map = MiniRouteMap()
+        self.timeline.poi_selected.connect(self.map.focus_poi)
+
+        intro = QFrame()
+        intro.setObjectName("routeDetailIntroPanel")
+        self.description = QLabel()
+        self.description.setObjectName("routeDetailIntroText")
+        self.description.setWordWrap(True)
+        self.culture = QLabel()
+        self.culture.setObjectName("routeDetailIntroText")
+        self.culture.setWordWrap(True)
+        self.tips = QLabel()
+        self.tips.setObjectName("routeDetailTipText")
+        self.tips.setWordWrap(True)
+        intro_layout = QVBoxLayout(intro)
+        intro_layout.setContentsMargins(14, 12, 14, 12)
+        intro_layout.setSpacing(8)
+        intro_layout.addWidget(self.description)
+        intro_layout.addWidget(self.culture)
+        intro_layout.addWidget(self.tips)
+
+        left = QWidget()
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(12)
+        left_layout.addWidget(intro)
+        left_layout.addWidget(self.timeline, 1)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(16)
+        layout.addWidget(left, 2)
+        layout.addWidget(self.map, 1)
+
+    def set_route(self, route, pois):
+        self.description.setText(route.get("description") or "发布者还没有写路线简介，先顺着这些地点慢慢看。")
+        detail = route.get("detail_description") or "路书节点里保存着每一段停留的短评，像翻开一本沿街手账。"
+        self.culture.setText(detail)
+        self.tips.setText(f"漫游提示：{route.get('tips') or '穿舒适的鞋，给每个转角留一点临时起意的时间。'}")
+        self.timeline.set_pois(pois)
+        self.map.set_route(pois)
+
+    def clear(self):
+        self.description.setText("请选择一条路线。")
+        self.culture.clear()
+        self.tips.clear()
+        self.timeline.set_pois([])
+        self.map.set_route([])
+
+
+class StampCommentCard(QFrame):
+    def __init__(self, review, index, parent=None):
+        super().__init__(parent)
+        self.setObjectName("routeStampCommentCardAlt" if index % 2 else "routeStampCommentCard")
+
+        name = QLabel(review.get("username", "漫游者"))
+        name.setObjectName("routeCommentName")
+        rating = float(review.get("rating") or 0)
+        score = QLabel(f"{rating:.1f} / 5")
+        score.setObjectName("routeCommentScore")
+
+        comment = QLabel(review.get("comment") or "只留下了脚步，没有留下文字。")
+        comment.setObjectName("routeCommentBody")
+        comment.setWordWrap(True)
+
+        stamp = QLabel(self._stamp_for(rating, comment.text()))
+        stamp.setObjectName("routeCommentStamp")
+        stamp.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        top = QHBoxLayout()
+        top.setContentsMargins(0, 0, 0, 0)
+        top.addWidget(name)
+        top.addStretch()
+        top.addWidget(score)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(8)
+        layout.addLayout(top)
+        layout.addWidget(comment)
+        layout.addWidget(stamp, alignment=Qt.AlignmentFlag.AlignRight)
+
+    def _stamp_for(self, rating, comment):
+        if "避" in comment or "坑" in comment:
+            return "避坑"
+        if "长椅" in comment or "休息" in comment:
+            return "长椅很多"
+        if rating >= 4.5:
+            return "推荐"
+        if rating >= 3.5:
+            return "可慢走"
+        return "再观察"
+
+
+class CommentsSection(QWidget):
+    review_submitted = pyqtSignal(float, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("routeCommentsSection")
+        self.cards_body = QWidget()
+        self.cards_layout = QVBoxLayout(self.cards_body)
+        self.cards_layout.setContentsMargins(4, 4, 4, 4)
+        self.cards_layout.setSpacing(12)
+
+        scroll = QScrollArea()
+        scroll.setObjectName("routeCommentsScroll")
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(self.cards_body)
+
+        self.rating_input = QDoubleSpinBox()
+        self.rating_input.setRange(0, 5)
+        self.rating_input.setSingleStep(0.5)
+        self.rating_input.setValue(5)
+        self.rating_input.setObjectName("routeRatingInput")
+
+        self.comment_input = QTextEdit()
+        self.comment_input.setObjectName("routeCommentInput")
+        self.comment_input.setPlaceholderText("写下这段城市漫游给你的感受...")
+        self.comment_input.setFixedHeight(84)
+
+        self.submit_button = QPushButton("盖上邮戳")
+        self.submit_button.setObjectName("routeCommentSubmit")
+        self.submit_button.clicked.connect(self._submit)
+
+        form = QFrame()
+        form.setObjectName("routeCommentForm")
+        form_header = QHBoxLayout()
+        form_header.setContentsMargins(0, 0, 0, 0)
+        form_header.addWidget(QLabel("评分"))
+        form_header.addWidget(self.rating_input)
+        form_header.addStretch()
+        form_header.addWidget(self.submit_button)
+        form_layout = QVBoxLayout(form)
+        form_layout.setContentsMargins(14, 12, 14, 14)
+        form_layout.setSpacing(10)
+        form_layout.addLayout(form_header)
+        form_layout.addWidget(self.comment_input)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(14)
+        layout.addWidget(form)
+        layout.addWidget(scroll, 1)
+
+    def set_reviews(self, reviews):
+        while self.cards_layout.count():
+            item = self.cards_layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+        if not reviews:
+            empty = QLabel("还没有街头碎念。你可以成为第一个把感受贴上来的人。")
+            empty.setObjectName("routeDetailEmptyText")
+            empty.setWordWrap(True)
+            self.cards_layout.addWidget(empty)
+        else:
+            for index, review in enumerate(reviews):
+                self.cards_layout.addWidget(StampCommentCard(review, index))
+        self.cards_layout.addStretch()
+
+    def set_enabled(self, enabled):
+        self.submit_button.setEnabled(enabled)
+        self.rating_input.setEnabled(enabled)
+        self.comment_input.setEnabled(enabled)
+
+    def _submit(self):
+        self.review_submitted.emit(self.rating_input.value(), self.comment_input.toPlainText().strip())
+
+
+class RouteDetailWidget(RouteDetailPaper):
+    back_requested = pyqtSignal()
     favorite_toggled = pyqtSignal()
     review_submitted = pyqtSignal(float, str)
     refresh_requested = pyqtSignal()
@@ -24,73 +706,52 @@ class RouteDetailWidget(QWidget):
         self.route_id = None
         self.is_collected = False
         self._build_ui()
+        self._clear_state()
 
     def _build_ui(self):
-        self.title = QLabel("选择一条路线")
-        self.title.setObjectName("detailTitle")
+        self.hero = HeroStage()
+        self.hero.back_requested.connect(self.back_requested.emit)
+        self.hero.favorite_toggled.connect(self.favorite_toggled.emit)
+        self.hero.refresh_requested.connect(self.refresh_requested.emit)
+        self.hero.navigate_requested.connect(self._show_navigation_hint)
+        self.hero.share_requested.connect(self._show_share_hint)
 
-        self.meta = QLabel("从左侧路线列表开始探索。")
-        self.meta.setObjectName("pageSubtitle")
-        self.meta.setWordWrap(True)
+        self.toast = QLabel("")
+        self.toast.setObjectName("routeDetailToast")
+        self.toast.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.toast.hide()
 
-        self.favorite_button = QPushButton("收藏这条路线")
-        self.favorite_button.clicked.connect(self.favorite_toggled.emit)
-        self.favorite_button.setEnabled(False)
+        self.tab_bar = DetailTabBar()
+        self.stack = QStackedWidget()
+        self.stack.setObjectName("routeDetailStack")
+        self.tab_bar.tab_changed.connect(self._set_tab)
 
-        self.refresh_button = QPushButton("刷新")
-        self.refresh_button.clicked.connect(self.refresh_requested.emit)
-        self.refresh_button.setEnabled(False)
+        self.logbook = LogbookSection()
+        self.comments = CommentsSection()
+        self.comments.review_submitted.connect(self.review_submitted.emit)
+        self.stack.addWidget(self.logbook)
+        self.stack.addWidget(self.comments)
 
-        action_layout = QHBoxLayout()
-        action_layout.addWidget(self.favorite_button)
-        action_layout.addWidget(self.refresh_button)
-        action_layout.addStretch()
+        scroll_body = QWidget()
+        scroll_body.setObjectName("routeDetailContent")
+        body_layout = QVBoxLayout(scroll_body)
+        body_layout.setContentsMargins(22, 18, 22, 26)
+        body_layout.setSpacing(16)
+        body_layout.addWidget(self.hero)
+        body_layout.addWidget(self.toast)
+        body_layout.addWidget(self.tab_bar, alignment=Qt.AlignmentFlag.AlignLeft)
+        body_layout.addWidget(self.stack, 1)
 
-        self.rating_input = QDoubleSpinBox()
-        self.rating_input.setRange(0, 5)
-        self.rating_input.setSingleStep(0.5)
-        self.rating_input.setValue(5)
-
-        self.comment_input = QTextEdit()
-        self.comment_input.setPlaceholderText("写下这段城市漫游给你的感受...")
-        self.comment_input.setFixedHeight(72)
-
-        self.submit_review_button = QPushButton("写下感受")
-        self.submit_review_button.setObjectName("primaryButton")
-        self.submit_review_button.clicked.connect(self._submit_review)
-        self.submit_review_button.setEnabled(False)
-
-        review_header = QHBoxLayout()
-        review_header.addWidget(QLabel("评分"))
-        review_header.addWidget(self.rating_input)
-        review_header.addStretch()
-        review_header.addWidget(self.submit_review_button)
-
-        self.map_widget = MapPlaceholderWidget()
-
-        self.detail_text = QTextEdit()
-        self.detail_text.setReadOnly(True)
-
-        self.story_panel = QFrame()
-        self.story_panel.setObjectName("softPanel")
-        story_layout = QVBoxLayout(self.story_panel)
-        story_layout.setContentsMargins(12, 12, 12, 12)
-        story_layout.addWidget(self.detail_text)
-
-        content_splitter = QSplitter(Qt.Orientation.Horizontal)
-        content_splitter.addWidget(self.map_widget)
-        content_splitter.addWidget(self.story_panel)
-        content_splitter.setSizes([300, 420])
+        scroll = QScrollArea()
+        scroll.setObjectName("routeDetailScroll")
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(scroll_body)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
-        layout.addWidget(self.title)
-        layout.addWidget(self.meta)
-        layout.addLayout(action_layout)
-        layout.addWidget(content_splitter, 1)
-        layout.addLayout(review_header)
-        layout.addWidget(self.comment_input)
+        layout.addWidget(scroll)
 
     def show_route(self, data, is_collected=False):
         route = data["route"]
@@ -99,65 +760,36 @@ class RouteDetailWidget(QWidget):
 
         self.route_id = route["route_id"]
         self.is_collected = is_collected
-        self.title.setText(route["route_name"])
-        self.meta.setText(
-            f"{route['city_name']} · {route['theme_name']} · "
-            f"{route['total_distance']} km · {route['estimated_duration']} min · "
-            f"{route['avg_rating']} 分"
-        )
-        self.favorite_button.setEnabled(True)
-        self.refresh_button.setEnabled(True)
-        self.submit_review_button.setEnabled(True)
-        self._update_favorite_button()
-        self.map_widget.set_route(route, pois)
-
-        poi_lines = [
-            f"{poi['sequence_order']}. {poi['poi_name']} [{poi['category_name']}] "
-            f"({poi['latitude']}, {poi['longitude']}) - {poi['note'] or ''}"
-            for poi in pois
-        ]
-        review_lines = [
-            f"- {review['username']}: {review['rating']} / 5\n  {review['comment'] or ''}"
-            for review in reviews
-        ]
-
-        content = f"""
-城市：{route['city_name']}
-主题：{route['theme_name']}
-创建者：{route['creator_name']}
-距离：{route['total_distance']} km
-预计耗时：{route['estimated_duration']} min
-评分：{route['avg_rating']}    浏览：{route['view_count']}    收藏：{route['collect_count']}
-
-路线简介：
-{route['description'] or ''}
-
-路线故事：
-{route.get('detail_description') or ''}
-
-文化背景：
-{route.get('cultural_background') or ''}
-
-漫游提示：
-{route.get('tips') or ''}
-
-脚步顺序：
-{chr(10).join(poi_lines)}
-
-大家的感受：
-{chr(10).join(review_lines)}
-""".strip()
-        self.detail_text.setPlainText(content)
+        self.hero.set_route(route, is_collected=is_collected)
+        self.logbook.set_route(route, pois)
+        self.comments.set_reviews(reviews)
+        self.comments.set_enabled(True)
+        self.tab_bar.set_index(0)
+        self.stack.setCurrentIndex(0)
+        self.toast.hide()
 
     def set_collected(self, is_collected):
         self.is_collected = is_collected
-        self._update_favorite_button()
+        self.hero.set_collected(is_collected)
+        if is_collected:
+            self._show_toast("已装订至你的个人主页书架")
 
-    def _update_favorite_button(self):
-        if self.is_collected:
-            self.favorite_button.setText("取消收藏")
-        else:
-            self.favorite_button.setText("收藏这条路线")
+    def _set_tab(self, index):
+        self.stack.setCurrentIndex(index)
+        self.tab_bar.set_index(index)
 
-    def _submit_review(self):
-        self.review_submitted.emit(self.rating_input.value(), self.comment_input.toPlainText().strip())
+    def _clear_state(self):
+        self.hero.clear()
+        self.logbook.clear()
+        self.comments.set_reviews([])
+        self.comments.set_enabled(False)
+
+    def _show_navigation_hint(self):
+        self._show_toast("漫游导航已准备好：跟着绿色脚印慢慢走。")
+
+    def _show_share_hint(self):
+        self._show_toast("分享明信片已生成，适合发给下一位同行者。")
+
+    def _show_toast(self, text):
+        self.toast.setText(text)
+        self.toast.show()
