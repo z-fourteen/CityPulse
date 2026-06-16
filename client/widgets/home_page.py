@@ -582,7 +582,7 @@ class HomePage(PaperCanvas):
     route_selected = pyqtSignal(int)
     collections_requested = pyqtSignal()
 
-    def __init__(self, current_user, parent=None):
+    def __init__(self, current_user, parent=None, auto_load=True):
         super().__init__(parent)
         self.current_user = current_user
         self.city_service = CityService()
@@ -606,10 +606,12 @@ class HomePage(PaperCanvas):
         self.hot_cities = []
         self.all_cities = []
         self.themes = []
+        self._loaded = False
         self._load_city_options()
         self._load_theme_options()
         self._build_ui()
-        self.refresh()
+        if auto_load:
+            self.ensure_loaded()
 
     def _build_ui(self):
         self.search_panel = SearchPanel(
@@ -760,6 +762,12 @@ class HomePage(PaperCanvas):
             self.routes = []
             self.route_nodes = {}
         self._apply_filters()
+        self._loaded = True
+
+    def ensure_loaded(self, force=False):
+        if self._loaded and not force:
+            return
+        self.refresh()
 
     def _set_sort(self, sort_by):
         if self.sort_by == sort_by:

@@ -330,7 +330,7 @@ class ExploreMapStage(QWidget):
 class ExplorePage(QWidget):
     home_requested = pyqtSignal()
 
-    def __init__(self, current_user, parent=None):
+    def __init__(self, current_user, parent=None, auto_load=True):
         super().__init__(parent)
         self.current_user = current_user
         self.route_service = RouteService()
@@ -345,8 +345,10 @@ class ExplorePage(QWidget):
         self.heat_mode = "hot"
         self.is_collected = False
         self.return_target = "map"
+        self._loaded = False
         self._build_ui()
-        self.refresh()
+        if auto_load:
+            self.ensure_loaded()
 
     def _build_ui(self):
         self.setObjectName("explorePage")
@@ -405,6 +407,12 @@ class ExplorePage(QWidget):
             self.filtered_points = []
             self.related_panel.hide()
             self.map.set_points([])
+        self._loaded = True
+
+    def ensure_loaded(self, force=False):
+        if self._loaded and not force:
+            return
+        self.refresh()
 
     def open_route(self, route_id, return_target="map"):
         self.current_route_id = route_id

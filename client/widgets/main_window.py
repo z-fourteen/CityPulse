@@ -1,4 +1,4 @@
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QAction, QKeySequence
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtWidgets import (
@@ -26,9 +26,15 @@ class MainWindow(QMainWindow):
         self.current_user = current_user
         self.setWindowTitle("CityPulse Client")
         self.setMinimumSize(960, 620)
+        self.home_page = None
+        self.route_list_widget = None
+        self.publish_route_page = None
+        self.profile_page = None
+        self.audit_page = None
         self._build_ui()
         self._bind_shortcuts()
         self._fit_to_screen()
+        QTimer.singleShot(0, self._bootstrap_initial_pages)
 
     def _build_ui(self):
         root = QWidget()
@@ -38,39 +44,41 @@ class MainWindow(QMainWindow):
 
         self.stack = QStackedWidget()
 
-        self.home_page = HomePage(self.current_user)
-        self.route_list_widget = ExplorePage(self.current_user)
-        self.publish_route_page = PublishRoutePage(self.current_user)
-        self.profile_page = ProfilePage(self.current_user)
-
         self.home_index = self.stack.count()
-        self.stack.addWidget(self.home_page)
+        self.stack.addWidget(self._build_loading_page("首页加载中..."))
         self.explore_index = self.stack.count()
-        self.stack.addWidget(self.route_list_widget)
+        self.stack.addWidget(self._build_loading_page("探索页加载中..."))
         self.publish_index = self.stack.count()
-        self.stack.addWidget(self.publish_route_page)
+        self.stack.addWidget(self._build_loading_page("发布页加载中..."))
         self.profile_index = self.stack.count()
-        self.stack.addWidget(self.profile_page)
+        self.stack.addWidget(self._build_loading_page("个人页加载中..."))
 
         self.audit_index = None
-        self.audit_page = None
         if self.current_user["role"] == "admin":
-            self.audit_page = AuditPage(self.current_user)
             self.audit_index = self.stack.count()
-            self.stack.addWidget(self.audit_page)
-
-        self.home_page.explore_requested.connect(self.open_explore)
-        self.home_page.publish_requested.connect(lambda: self.switch_page(self.publish_index))
-        self.home_page.route_selected.connect(lambda route_id: self.open_route(route_id, return_target="home"))
-        self.route_list_widget.home_requested.connect(lambda: self.switch_page(self.home_index))
-        self.profile_page.route_selected.connect(lambda route_id: self.open_route(route_id, return_target="home"))
-        self.publish_route_page.route_submitted.connect(self._route_submitted)
+            self.stack.addWidget(self._build_loading_page("审核页加载中..."))
 
         root_layout.addWidget(self._build_sidebar())
         root_layout.addWidget(self.stack, 1)
 
         self.setCentralWidget(root)
         self.statusBar().showMessage("准备开始城市漫游")
+
+    def _build_loading_page(self, text):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(32, 32, 32, 32)
+        label = QLabel(text)
+        label.setObjectName("pageSubtitle")
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addStretch()
+        layout.addWidget(label)
+        layout.addStretch()
+        return page
+
+    def _bootstrap_initial_pages(self):
+        self._ensure_home_page()
+        self.switch_page(self.home_index)
 
     def _bind_shortcuts(self):
         reload_style_action = QAction("Reload Style", self)
@@ -100,6 +108,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Style file not found", 1800)
 
     def switch_page(self, index):
+        self._ensure_page(index)
         self.stack.setCurrentIndex(index)
         page_names = {
             self.home_index: "首页",
@@ -112,16 +121,91 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(page_names.get(index, "CityPulse"), 1200)
 
     def open_explore(self):
+        self._ensure_explore_page()
         self.route_list_widget.show_map()
         self.switch_page(self.explore_index)
 
     def open_route(self, route_id, return_target="home"):
+        self._ensure_explore_page()
         self.switch_page(self.explore_index)
         self.route_list_widget.open_route(route_id, return_target=return_target)
 
     def _route_submitted(self, route_id):
+        self._ensure_profile_page()
         self.profile_page.footprints.refresh()
         self.statusBar().showMessage(f"路线 #{route_id} 已提交审核", 2400)
+
+    def _ensure_page(self, index):
+        if index == self.home_index:
+            self._ensure_home_page()
+        elif index == self.explore_index:
+            self._ensure_explore_page()
+        elif index == self.publish_index:
+            self._ensure_publish_page()
+        elif index == self.profile_index:
+            self._ensure_profile_page()
+        elif self.audit_index is not None and index == self.audit_index:
+            self._ensure_audit_page()
+
+    def _replace_page(self, index, widget):
+        placeholder = self.stack.widget(index)
+        self.stack.removeWidget(placeholder)
+        placeholder.deleteLater()
+        self.stack.insertWidget(index, widget)
+
+    def _ensure_home_page(self):
+        if self.home_page is not None:
+            self.home_page.ensure_loaded()
+            return
+        self.home_page = HomePage(self.current_user, auto_load=False)
+        self.home_page.explore_requested.connect(self.open_explore)
+        self.home_page.publish_requested.connect(lambda: self.switch_page(self.publish_index))
+        self.home_page.route_selected.connect(
+            lambda route_id: self.open_route(route_id, return_target="home")
+        )
+        self._replace_page(self.home_index, self.home_page)
+        self.home_page.ensure_loaded()
+
+    def _ensure_explore_page(self):
+        if self.route_list_widget is not None:
+            self.route_list_widget.ensure_loaded()
+            return
+        self.route_list_widget = ExplorePage(self.current_user, auto_load=False)
+        self.route_list_widget.home_requested.connect(
+            lambda: self.switch_page(self.home_index)
+        )
+        self._replace_page(self.explore_index, self.route_list_widget)
+        self.route_list_widget.ensure_loaded()
+
+    def _ensure_publish_page(self):
+        if self.publish_route_page is not None:
+            self.publish_route_page.ensure_loaded()
+            return
+        self.publish_route_page = PublishRoutePage(self.current_user, auto_load=False)
+        self.publish_route_page.route_submitted.connect(self._route_submitted)
+        self._replace_page(self.publish_index, self.publish_route_page)
+        self.publish_route_page.ensure_loaded()
+
+    def _ensure_profile_page(self):
+        if self.profile_page is not None:
+            self.profile_page.ensure_loaded()
+            return
+        self.profile_page = ProfilePage(self.current_user, auto_load=False)
+        self.profile_page.route_selected.connect(
+            lambda route_id: self.open_route(route_id, return_target="home")
+        )
+        self._replace_page(self.profile_index, self.profile_page)
+        self.profile_page.ensure_loaded()
+
+    def _ensure_audit_page(self):
+        if self.audit_index is None:
+            return
+        if self.audit_page is not None:
+            self.audit_page.ensure_loaded()
+            return
+        self.audit_page = AuditPage(self.current_user, auto_load=False)
+        self._replace_page(self.audit_index, self.audit_page)
+        self.audit_page.ensure_loaded()
 
     def _build_sidebar(self):
         sidebar = QFrame()

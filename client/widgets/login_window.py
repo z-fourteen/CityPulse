@@ -1,6 +1,5 @@
 from pathlib import Path
 
-from citywalk_backend.services.auth_service import AuthService
 from PyQt6.QtCore import (
     QEasingCurve,
     QEvent,
@@ -28,6 +27,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from client.api import get_api_client, unwrap_data
 from client.widgets.footstep_button import FootstepButton
 from client.widgets.rounded_image_widget import RoundedImageWidget
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
@@ -50,7 +50,7 @@ class LoginWindow(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.auth_service = AuthService()
+        self.api_client = get_api_client()
         self.settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
         self.setWindowTitle("CityPulse")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
@@ -536,7 +536,11 @@ class LoginWindow(QDialog):
         self.login_button.setEnabled(False)
         self.login_button.setText("正在进入...")
         try:
-            current_user = self.auth_service.login(username, password)
+            current_user = unwrap_data(
+                self.api_client.post_auth_login(
+                    {"username": username, "password": password}
+                )
+            )
         except Exception as exc:
             QMessageBox.warning(self, "登录失败", str(exc))
             self.login_button.setEnabled(True)
@@ -564,7 +568,15 @@ class LoginWindow(QDialog):
         self.register_submit_button.setEnabled(False)
         self.register_submit_button.setText("正在创建...")
         try:
-            self.auth_service.register(username, password, phone)
+            unwrap_data(
+                self.api_client.post_auth_register(
+                    {
+                        "username": username,
+                        "password": password,
+                        "phone_number": phone,
+                    }
+                )
+            )
         except Exception as exc:
             QMessageBox.warning(self, "注册失败", str(exc))
             self.register_submit_button.setEnabled(True)
