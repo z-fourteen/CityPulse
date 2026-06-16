@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="initial-scale=1.0, user-scalable=no, width=device-width">
+  <title>CityPulse AMap</title>
+  <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+  <style>
+    html,
+    body,
+    #map {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #e7dbc2;
+      font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    .empty-state {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #665d52;
+      background:
+        linear-gradient(135deg, rgba(255, 250, 239, 0.36), rgba(215, 197, 163, 0.34)),
+        #e7dbc2;
+      letter-spacing: 0;
+    }
+
+    .citypulse-marker {
+      position: relative;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 248, 232, 0.94);
+      background: rgba(185, 119, 61, 0.92);
+      box-shadow: 0 5px 14px rgba(80, 52, 28, 0.28);
+      cursor: pointer;
+      transform: translate(-50%, -50%);
+    }
+
+    .citypulse-marker::before {
+      content: "";
+      position: absolute;
+      inset: -8px;
+      border-radius: 50%;
+      border: 2px solid rgba(148, 71, 23, 0.22);
+      animation: pulse 1.8s ease-out infinite;
+    }
+
+    .citypulse-marker.is-selected {
+      background: #3d4f41;
+      box-shadow: 0 7px 18px rgba(61, 79, 65, 0.32);
+    }
+
+    .citypulse-footstep {
+      width: 28px;
+      height: 28px;
+      cursor: pointer;
+      transform: translate(-50%, -50%) rotate(-18deg);
+    }
+
+    .citypulse-footstep::before,
+    .citypulse-footstep::after {
+      content: "";
+      position: absolute;
+      background: #944717;
+      border: 2px solid rgba(255, 248, 232, 0.92);
+      box-shadow: 0 4px 10px rgba(80, 52, 28, 0.22);
+    }
+
+    .citypulse-footstep::before {
+      left: 4px;
+      top: 10px;
+      width: 10px;
+      height: 15px;
+      border-radius: 60% 44% 55% 45%;
+    }
+
+    .citypulse-footstep::after {
+      right: 3px;
+      top: 1px;
+      width: 9px;
+      height: 14px;
+      border-radius: 46% 58% 44% 56%;
+    }
+
+    .citypulse-popup {
+      padding: 8px 10px;
+      border: 1px solid rgba(255, 255, 255, 0.58);
+      border-radius: 10px;
+      color: #2f2a24;
+      background: rgba(255, 250, 239, 0.82);
+      box-shadow: 0 10px 30px rgba(65, 47, 30, 0.16);
+      backdrop-filter: blur(14px);
+      white-space: nowrap;
+    }
+
+    @keyframes pulse {
+      0% {
+        transform: scale(0.7);
+        opacity: 0.74;
+      }
+      100% {
+        transform: scale(1.65);
+        opacity: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="empty" class="empty-state">AMap is not configured. Local fallback map stays active.</div>
+
+  <script>
+    const settings = __CITYPULSE_AMAP_SETTINGS__;
+    let map = null;
+    let bridge = null;
+    let markers = new Map();
+    let routePolyline = null;
+    let selectedPoiId = null;
+
+    function notifySelected(point) {
+      if (bridge && bridge.pointSelected) {
+        bridge.pointSelected(JSON.stringify(point));
+      }
+    }
+
+    function markerClassFor(point) {
+      return point.marker_type === "footstep" ? "citypulse-footstep" : "citypulse-marker";
+    }
+
+    function makeMarker(point) {
+      const markerNode = document.createElement("div");
+      markerNode.className = markerClassFor(point);
+      markerNode.title = point.poi_name || point.display_name || "";
+      markerNode.addEventListener("click", () => {
+        window.citypulseMap.selectPoi(point.poi_id);
+        notifySelected(point);
+      });
+
+      const marker = new AMap.Marker({
+        position: [Number(point.longitude), Number(point.latitude)],
+        content: markerNode,
+        offset: new AMap.Pixel(0, 0),
+        anchor: "center"
+      });
+
+      const popup = new AMap.InfoWindow({
+        isCustom: true,
+        offset: new AMap.Pixel(0, -18),
+        content: `<div class="citypulse-popup">${point.display_name || point.poi_name || "City corner"}</div>`
+      });
+
+      marker.on("mouseover", () => popup.open(map, marker.getPosition()));
+      marker.on("mouseout", () => popup.close());
+      marker.setMap(map);
+      markers.set(String(point.poi_id), { marker, markerNode, point });
+    }
+
+    function fitMarkers() {
+      const overlays = Array.from(markers.values()).map((item) => item.marker);
+      if (routePolyline) {
+        overlays.push(routePolyline);
+      }
+      if (overlays.length) {
+        map.setFitView(overlays, false, [72, 72, 72, 72]);
+      }
+    }
+
+    function drawRoute(points) {
+      if (routePolyline) {
+        routePolyline.setMap(null);
+        routePolyline = null;
+      }
+      const path = (points || [])
+        .filter((point) => point.latitude && point.longitude)
+        .map((point) => [Number(point.longitude), Number(point.latitude)]);
+      if (path.length < 2) {
+        return;
+      }
+      routePolyline = new AMap.Polyline({
+        path,
+        strokeColor: "#944717",
+        strokeOpacity: 0.82,
+        strokeWeight: 5,
+        lineJoin: "round",
+        lineCap: "round",
+        showDir: true,
+        zIndex: 20
+      });
+      routePolyline.setMap(map);
+    }
+
+    window.citypulseMap = {
+      setPoints(points) {
+        markers.forEach((item) => item.marker.setMap(null));
+        markers.clear();
+        (points || [])
+          .filter((point) => point.latitude && point.longitude)
+          .forEach(makeMarker);
+        if (map) {
+          fitMarkers();
+        }
+      },
+
+      setRoutePoints(points) {
+        drawRoute(points || []);
+        fitMarkers();
+      },
+
+      selectPoi(poiId) {
+        selectedPoiId = String(poiId);
+        markers.forEach((item, key) => {
+          item.markerNode.classList.toggle("is-selected", key === selectedPoiId);
+        });
+      },
+
+      zoomIn() {
+        map && map.zoomIn();
+      },
+
+      zoomOut() {
+        map && map.zoomOut();
+      },
+
+      resetView() {
+        fitMarkers();
+      }
+    };
+
+    function loadAMap() {
+      if (!settings.webKey) {
+        return;
+      }
+      document.getElementById("empty").style.display = "none";
+      window._AMapSecurityConfig = {};
+      if (settings.securityJsCode) {
+        window._AMapSecurityConfig.securityJsCode = settings.securityJsCode;
+      }
+      if (settings.serviceHost) {
+        window._AMapSecurityConfig.serviceHost = settings.serviceHost;
+      }
+
+      const script = document.createElement("script");
+      script.src = `https://webapi.amap.com/maps?v=2.0&key=${settings.webKey}&plugin=AMap.Scale,AMap.ToolBar`;
+      script.onload = () => {
+        map = new AMap.Map("map", {
+          center: [116.397428, 39.90923],
+          zoom: 12,
+          mapStyle: settings.mapStyle || "amap://styles/normal",
+          viewMode: "2D"
+        });
+        map.addControl(new AMap.Scale());
+        map.addControl(new AMap.ToolBar({ position: "RB" }));
+      };
+      document.head.appendChild(script);
+    }
+
+    new QWebChannel(qt.webChannelTransport, (channel) => {
+      bridge = channel.objects.citypulseBridge;
+      loadAMap();
+    });
+  </script>
+</body>
+</html>

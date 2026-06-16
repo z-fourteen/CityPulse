@@ -23,6 +23,7 @@ class DatabaseConfig:
 class AMapConfig:
     web_key: str = os.getenv("AMAP_WEB_KEY", "")
     security_js_code: str = os.getenv("AMAP_SECURITY_JS_CODE", "")
+    web_service_key: str = os.getenv("AMAP_WEB_SERVICE_KEY", "")
     service_host: str = os.getenv("AMAP_SERVICE_HOST", "")
     map_style: str = os.getenv("AMAP_MAP_STYLE", "amap://styles/normal")
 

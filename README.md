@@ -15,6 +15,7 @@ Configure AMap in `backend/.env`:
 
 ```env
 AMAP_WEB_KEY=your_amap_web_js_key
+AMAP_WEB_SERVICE_KEY=your_amap_web_service_key
 AMAP_SECURITY_JS_CODE=your_local_development_security_code
 AMAP_SERVICE_HOST=
 AMAP_MAP_STYLE=amap://styles/normal
