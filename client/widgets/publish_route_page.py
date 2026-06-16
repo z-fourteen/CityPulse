@@ -710,7 +710,7 @@ class PublishRoutePage(PublishPaperCanvas):
         self._load_cities()
         self._load_themes()
         try:
-            self.pois = self.poi_service.search_pois(city_id=self._selected_city_id())
+            self.pois = list(self.poi_service.search_pois(city_id=self._selected_city_id()) or [])
         except Exception as exc:
             QMessageBox.warning(self, "POI 加载失败", str(exc))
             self.pois = []
@@ -746,7 +746,7 @@ class PublishRoutePage(PublishPaperCanvas):
 
     def _city_changed(self):
         try:
-            self.pois = self.poi_service.search_pois(city_id=self._selected_city_id())
+            self.pois = list(self.poi_service.search_pois(city_id=self._selected_city_id()) or [])
         except Exception as exc:
             QMessageBox.warning(self, "POI 加载失败", str(exc))
             self.pois = []
