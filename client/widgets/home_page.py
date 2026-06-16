@@ -638,29 +638,6 @@ class HomePage(PaperCanvas):
         top_layout.addWidget(headline)
         top_layout.addWidget(self.search_panel)
 
-        create_prompt = QFrame()
-        create_prompt.setObjectName("homeCreatePrompt")
-        create_title = QLabel("有一条路线想分享？")
-        create_title.setObjectName("homeCreatePromptTitle")
-        create_text = QLabel("从几个地点开始，把它串成一段城市漫游。")
-        create_text.setObjectName("homeCreatePromptText")
-        publish_button = QPushButton("发布路线")
-        publish_button.setObjectName("homeCreatePromptButton")
-        publish_button.clicked.connect(self.publish_requested.emit)
-
-        create_copy = QVBoxLayout()
-        create_copy.setContentsMargins(0, 0, 0, 0)
-        create_copy.setSpacing(3)
-        create_copy.addWidget(create_title)
-        create_copy.addWidget(create_text)
-
-        create_layout = QHBoxLayout(create_prompt)
-        create_layout.setContentsMargins(16, 13, 14, 13)
-        create_layout.setSpacing(12)
-        create_layout.addLayout(create_copy, 1)
-        create_layout.addWidget(publish_button)
-        top_layout.addWidget(create_prompt)
-
         title_row = QHBoxLayout()
         title = QLabel("优质路线")
         title.setObjectName("sectionTitle")
@@ -715,6 +692,7 @@ class HomePage(PaperCanvas):
         content_layout.addLayout(title_row)
         content_layout.addWidget(feed)
         content_layout.addWidget(self.empty_label)
+        content_layout.addSpacing(76)
         content_layout.addStretch()
 
         scroll = QScrollArea()
@@ -726,6 +704,49 @@ class HomePage(PaperCanvas):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(scroll)
+
+        self.create_prompt = self._build_create_prompt()
+        self.create_prompt.setParent(self)
+        self.create_prompt.raise_()
+
+    def _build_create_prompt(self):
+        create_prompt = QFrame()
+        create_prompt.setObjectName("homeCreatePrompt")
+        create_prompt.setFixedHeight(62)
+
+        shadow = QGraphicsDropShadowEffect(create_prompt)
+        shadow.setBlurRadius(24)
+        shadow.setOffset(0, 8)
+        shadow.setColor(QColor(151, 101, 45, 42))
+        create_prompt.setGraphicsEffect(shadow)
+
+        left_text = QLabel("有一条路线想分享？")
+        left_text.setObjectName("homeCreatePromptSideText")
+        right_text = QLabel("从几个地点开始，串成城市漫游")
+        right_text.setObjectName("homeCreatePromptSideText")
+
+        publish_button = QPushButton("发布路线")
+        publish_button.setObjectName("homeCreatePromptButton")
+        publish_button.clicked.connect(self.publish_requested.emit)
+
+        create_layout = QHBoxLayout(create_prompt)
+        create_layout.setContentsMargins(18, 9, 18, 9)
+        create_layout.setSpacing(16)
+        create_layout.addWidget(left_text, 1, alignment=Qt.AlignmentFlag.AlignRight)
+        create_layout.addWidget(publish_button, 0, alignment=Qt.AlignmentFlag.AlignCenter)
+        create_layout.addWidget(right_text, 1, alignment=Qt.AlignmentFlag.AlignLeft)
+        return create_prompt
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not hasattr(self, "create_prompt"):
+            return
+        width = min(760, max(520, self.width() - 48))
+        height = self.create_prompt.height()
+        x = (self.width() - width) // 2
+        y = self.height() - height - 6
+        self.create_prompt.setGeometry(x, y, width, height)
+        self.create_prompt.raise_()
 
     def refresh(self):
         try:
