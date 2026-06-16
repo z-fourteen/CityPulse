@@ -102,7 +102,7 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(index)
         page_names = {
             self.home_index: "首页",
-            self.explore_index: "探索",
+            self.explore_index: "探索地点",
             self.publish_index: "发布路线",
             self.profile_index: "我的",
         }
@@ -134,7 +134,7 @@ class MainWindow(QMainWindow):
         home_button.setObjectName("navButton")
         home_button.clicked.connect(lambda: self.switch_page(self.home_index))
 
-        explore_button = QPushButton("探索")
+        explore_button = QPushButton("探索地点")
         explore_button.setObjectName("navButton")
         explore_button.clicked.connect(lambda: self.switch_page(self.explore_index))
 

@@ -678,6 +678,38 @@ QLabel#homeHeadline {
     font-weight: 800;
 }
 
+QFrame#homeCreatePrompt {
+    background: rgba(255, 250, 241, 174);
+    border: 1px solid rgba(151, 101, 45, 72);
+    border-radius: 8px;
+}
+
+QLabel#homeCreatePromptTitle {
+    color: #2c251e;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+QLabel#homeCreatePromptText {
+    color: #6b6055;
+    font-size: 13px;
+}
+
+QPushButton#homeCreatePromptButton {
+    background: #556b43;
+    border: 1px solid #485a39;
+    border-radius: 15px;
+    color: #fffaf3;
+    font-size: 13px;
+    font-weight: 800;
+    padding: 8px 14px;
+}
+
+QPushButton#homeCreatePromptButton:hover {
+    background: #485a39;
+    border-color: #3d4d31;
+}
+
 QFrame#homeSearchBox {
     background: rgba(255, 255, 255, 178);
     border: 1px solid rgba(255, 255, 255, 168);

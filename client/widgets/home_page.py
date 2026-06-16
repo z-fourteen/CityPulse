@@ -638,6 +638,29 @@ class HomePage(PaperCanvas):
         top_layout.addWidget(headline)
         top_layout.addWidget(self.search_panel)
 
+        create_prompt = QFrame()
+        create_prompt.setObjectName("homeCreatePrompt")
+        create_title = QLabel("有一条路线想分享？")
+        create_title.setObjectName("homeCreatePromptTitle")
+        create_text = QLabel("从几个地点开始，把它串成一段城市漫游。")
+        create_text.setObjectName("homeCreatePromptText")
+        publish_button = QPushButton("发布路线")
+        publish_button.setObjectName("homeCreatePromptButton")
+        publish_button.clicked.connect(self.publish_requested.emit)
+
+        create_copy = QVBoxLayout()
+        create_copy.setContentsMargins(0, 0, 0, 0)
+        create_copy.setSpacing(3)
+        create_copy.addWidget(create_title)
+        create_copy.addWidget(create_text)
+
+        create_layout = QHBoxLayout(create_prompt)
+        create_layout.setContentsMargins(16, 13, 14, 13)
+        create_layout.setSpacing(12)
+        create_layout.addLayout(create_copy, 1)
+        create_layout.addWidget(publish_button)
+        top_layout.addWidget(create_prompt)
+
         title_row = QHBoxLayout()
         title = QLabel("优质路线")
         title.setObjectName("sectionTitle")
@@ -659,13 +682,9 @@ class HomePage(PaperCanvas):
         sort_layout.addWidget(self.hot_sort_button)
         sort_layout.addWidget(self.time_sort_button)
 
-        view_all = QPushButton("发布路线")
-        view_all.setObjectName("linkButton")
-        view_all.clicked.connect(self.publish_requested.emit)
         title_row.addWidget(title)
         title_row.addStretch()
         title_row.addWidget(sort_group)
-        title_row.addWidget(view_all)
 
         self.grid = QHBoxLayout()
         self.grid.setContentsMargins(0, 0, 0, 0)
