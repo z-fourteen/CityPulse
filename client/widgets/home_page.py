@@ -31,12 +31,70 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
+    QWidgetAction,
     QWidget,
 )
 
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+HOT_CITIES = [
+    "北京",
+    "上海",
+    "广州",
+    "深圳",
+    "杭州",
+    "南京",
+    "成都",
+    "重庆",
+    "西安",
+    "苏州",
+    "武汉",
+    "长沙",
+]
+
+ALL_CITIES_BY_LETTER = {
+    "B": ["北京", "保定", "包头"],
+    "C": ["成都", "重庆", "长沙", "长春", "常州"],
+    "D": ["大连", "东莞"],
+    "F": ["佛山", "福州"],
+    "G": ["广州", "贵阳"],
+    "H": ["杭州", "合肥", "哈尔滨", "海口"],
+    "J": ["济南", "嘉兴", "金华"],
+    "K": ["昆明"],
+    "N": ["南京", "宁波", "南昌", "南宁"],
+    "Q": ["青岛", "泉州"],
+    "S": ["上海", "深圳", "苏州", "沈阳", "石家庄"],
+    "T": ["天津", "太原"],
+    "W": ["武汉", "无锡", "温州"],
+    "X": ["西安", "厦门", "徐州"],
+    "Z": ["郑州", "珠海"],
+}
+
+MENU_STYLE = """
+QMenu#homeFilterMenu {
+    background: #fffaf1;
+    border: 1px solid #d8c6ad;
+    border-radius: 10px;
+    padding: 6px;
+}
+QMenu#homeFilterMenu::item {
+    color: #2f2a24;
+    padding: 8px 28px 8px 12px;
+    border-radius: 6px;
+    background: transparent;
+}
+QMenu#homeFilterMenu::item:selected {
+    background: #edf0e4;
+    color: #33402b;
+}
+QMenu#homeFilterMenu::separator {
+    height: 1px;
+    background: #e3d4be;
+    margin: 5px 8px;
+}
+"""
 
 
 def _asset_path(raw_path):
@@ -95,6 +153,8 @@ class FilterChip(QToolButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
         menu = QMenu(self)
+        menu.setObjectName("homeFilterMenu")
+        menu.setStyleSheet(MENU_STYLE)
         clear_action = menu.addAction(f"全部{title}")
         clear_action.triggered.connect(lambda: self._select(None, None))
         menu.addSeparator()
@@ -117,11 +177,134 @@ class FilterChip(QToolButton):
         self.setText(f"{self.title} · {suffix}  ▾" if suffix else f"{self.title}  ▾")
 
 
+class CityPickerPanel(QWidget):
+    city_selected = pyqtSignal(object)
+
+    def __init__(self, common_cities, parent=None):
+        super().__init__(parent)
+        self.setObjectName("homeCityPickerPanel")
+        self.setMinimumWidth(520)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(12)
+
+        self._add_section(layout, "常用城市", common_cities, empty_text="暂无")
+        self._add_section(layout, "热门城市", HOT_CITIES)
+        self._add_all_cities(layout)
+
+    def _add_section(self, parent_layout, title, cities, empty_text=None):
+        title_label = QLabel(title)
+        title_label.setObjectName("homeCitySectionTitle")
+        parent_layout.addWidget(title_label)
+
+        row = QWidget()
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(0, 0, 0, 0)
+        row_layout.setSpacing(7)
+
+        if cities:
+            for city in cities:
+                row_layout.addWidget(self._city_button(city))
+            row_layout.addStretch()
+        else:
+            empty = QLabel(empty_text or "暂无")
+            empty.setObjectName("homeCityEmpty")
+            row_layout.addWidget(empty)
+            row_layout.addStretch()
+        parent_layout.addWidget(row)
+
+    def _add_all_cities(self, parent_layout):
+        title_label = QLabel("所有城市")
+        title_label.setObjectName("homeCitySectionTitle")
+        parent_layout.addWidget(title_label)
+
+        scroll = QScrollArea()
+        scroll.setObjectName("homeCityScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setFixedHeight(210)
+
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(8)
+
+        for letter, cities in ALL_CITIES_BY_LETTER.items():
+            row = QWidget()
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            row_layout.setSpacing(7)
+
+            letter_label = QLabel(letter)
+            letter_label.setObjectName("homeCityLetter")
+            letter_label.setFixedWidth(22)
+            row_layout.addWidget(letter_label)
+
+            for city in cities:
+                row_layout.addWidget(self._city_button(city))
+            row_layout.addStretch()
+            content_layout.addWidget(row)
+
+        scroll.setWidget(content)
+        parent_layout.addWidget(scroll)
+
+    def _city_button(self, city):
+        button = QPushButton(city)
+        button.setObjectName("homeCityButton")
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(lambda: self.city_selected.emit(city))
+        return button
+
+
+class CityFilterChip(QToolButton):
+    changed = pyqtSignal(str, object)
+
+    def __init__(self, common_cities, parent=None):
+        super().__init__(parent)
+        self.title = "城市"
+        self.value = None
+        self._selected_label = None
+        self.setObjectName("homeFilterChip")
+        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        self.menu = QMenu(self)
+        self.menu.setObjectName("homeFilterMenu")
+        self.menu.setStyleSheet(MENU_STYLE)
+
+        clear_action = self.menu.addAction("全部城市")
+        clear_action.triggered.connect(lambda: self._select(None))
+        self.menu.addSeparator()
+
+        panel = CityPickerPanel(common_cities)
+        panel.city_selected.connect(self._select)
+        action = QWidgetAction(self.menu)
+        action.setDefaultWidget(panel)
+        self.menu.addAction(action)
+        self.setMenu(self.menu)
+        self._update_text()
+
+    def _select(self, city):
+        self.value = city
+        self._selected_label = city
+        self._update_text()
+        self.menu.hide()
+        self.changed.emit(self.title, self.value)
+
+    def _update_text(self):
+        self.setText(
+            f"{self.title} · {self._selected_label}  ▾"
+            if self._selected_label
+            else f"{self.title}  ▾"
+        )
+
+
 class SearchPanel(QFrame):
     search_changed = pyqtSignal(str)
     filter_changed = pyqtSignal(str, object)
 
-    def __init__(self, parent=None):
+    def __init__(self, common_cities=None, parent=None):
         super().__init__(parent)
         self.setObjectName("homeSearchPanel")
 
@@ -149,17 +332,25 @@ class SearchPanel(QFrame):
         chip_layout.setSpacing(10)
 
         chips = [
-            FilterChip("城市", [("北京", "北京"), ("上海", "上海"), ("杭州", "杭州")]),
+            CityFilterChip(common_cities or []),
             FilterChip(
                 "距离",
-                [("3 km 内", "short"), ("3-6 km", "medium"), ("6 km 以上", "long")],
+                [
+                    ("1 km 内", "d_0_1"),
+                    ("1-3 km", "d_1_3"),
+                    ("3-5 km", "d_3_5"),
+                    ("5-8 km", "d_5_8"),
+                    ("8 km 以上", "d_8_plus"),
+                ],
             ),
             FilterChip(
                 "耗时",
                 [
-                    ("2 小时内", "quick"),
-                    ("半日慢行", "halfday"),
-                    ("一日舒展", "fullday"),
+                    ("1 小时内", "t_0_60"),
+                    ("1-2 小时", "t_60_120"),
+                    ("2-3 小时", "t_120_180"),
+                    ("3-4 小时", "t_180_240"),
+                    ("4 小时以上", "t_240_plus"),
                 ],
             ),
             FilterChip(
@@ -433,11 +624,12 @@ class HomePage(PaperCanvas):
         self.filters = {}
         self.search_text = ""
         self.sort_by = "hot"
+        self.common_cities = self._load_common_cities()
         self._build_ui()
         self.refresh()
 
     def _build_ui(self):
-        self.search_panel = SearchPanel()
+        self.search_panel = SearchPanel(self.common_cities)
         self.search_panel.search_changed.connect(self._set_search_text)
         self.search_panel.filter_changed.connect(self._set_filter)
 
@@ -546,6 +738,24 @@ class HomePage(PaperCanvas):
         self.hot_sort_button.setChecked(self.sort_by == "hot")
         self.time_sort_button.setChecked(self.sort_by == "updated")
 
+    def _load_common_cities(self):
+        try:
+            created_routes = self.route_service.list_created_routes(
+                self.current_user["user_id"],
+                published_only=True,
+            )
+        except Exception:
+            return []
+
+        cities = []
+        seen = set()
+        for route in created_routes:
+            city = route.get("city_name")
+            if city and city not in seen:
+                cities.append(city)
+                seen.add(city)
+        return cities
+
     def _set_search_text(self, text):
         self.search_text = text.strip().lower()
         self._apply_filters()
@@ -594,11 +804,15 @@ class HomePage(PaperCanvas):
             km = float(route.get("total_distance") or 0)
         except (TypeError, ValueError):
             km = 0
-        if distance == "short" and km > 3:
+        if distance == "d_0_1" and km > 1:
             return False
-        if distance == "medium" and not (3 < km <= 6):
+        if distance == "d_1_3" and not (1 < km <= 3):
             return False
-        if distance == "long" and km <= 6:
+        if distance == "d_3_5" and not (3 < km <= 5):
+            return False
+        if distance == "d_5_8" and not (5 < km <= 8):
+            return False
+        if distance == "d_8_plus" and km <= 8:
             return False
 
         duration = self.filters.get("duration")
@@ -606,11 +820,15 @@ class HomePage(PaperCanvas):
             minutes = int(route.get("estimated_duration") or 0)
         except (TypeError, ValueError):
             minutes = 0
-        if duration == "quick" and minutes > 120:
+        if duration == "t_0_60" and minutes > 60:
             return False
-        if duration == "halfday" and not (120 < minutes <= 210):
+        if duration == "t_60_120" and not (60 < minutes <= 120):
             return False
-        if duration == "fullday" and minutes <= 210:
+        if duration == "t_120_180" and not (120 < minutes <= 180):
+            return False
+        if duration == "t_180_240" and not (180 < minutes <= 240):
+            return False
+        if duration == "t_240_plus" and minutes <= 240:
             return False
 
         return True

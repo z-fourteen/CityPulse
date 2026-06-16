@@ -492,6 +492,54 @@ QToolButton#homeFilterChip:hover {
     color: #2f352b;
 }
 
+QWidget#homeCityPickerPanel {
+    background: #fffaf1;
+    color: #2f2a24;
+}
+
+QLabel#homeCitySectionTitle {
+    color: #8a5f35;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+QLabel#homeCityEmpty {
+    color: #8b7b6b;
+    font-size: 13px;
+    padding: 7px 10px;
+}
+
+QLabel#homeCityLetter {
+    color: #556b43;
+    font-size: 12px;
+    font-weight: 800;
+    background: transparent;
+}
+
+QPushButton#homeCityButton {
+    background: rgba(255, 255, 255, 172);
+    border: 1px solid rgba(216, 198, 173, 150);
+    border-radius: 13px;
+    color: #3f372f;
+    font-size: 13px;
+    padding: 6px 10px;
+}
+
+QPushButton#homeCityButton:hover {
+    background: #edf0e4;
+    border-color: #7f8b5f;
+    color: #33402b;
+}
+
+QScrollArea#homeCityScroll {
+    background: transparent;
+    border: none;
+}
+
+QScrollArea#homeCityScroll QWidget {
+    background: transparent;
+}
+
 QFrame#homeSortGroup {
     background: rgba(255, 255, 255, 156);
     border: 1px solid rgba(162, 134, 95, 105);
