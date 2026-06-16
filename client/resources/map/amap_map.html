@@ -32,8 +32,8 @@
 
     .citypulse-marker {
       position: relative;
-      width: 22px;
-      height: 22px;
+      width: var(--marker-size, 24px);
+      height: var(--marker-size, 24px);
       border-radius: 50%;
       border: 2px solid rgba(255, 248, 232, 0.94);
       background: rgba(185, 119, 61, 0.92);
@@ -45,10 +45,18 @@
     .citypulse-marker::before {
       content: "";
       position: absolute;
-      inset: -8px;
+      inset: calc(var(--marker-size, 24px) * -0.35);
       border-radius: 50%;
-      border: 2px solid rgba(148, 71, 23, 0.22);
+      border: 2px solid rgba(148, 71, 23, var(--pulse-alpha, 0.22));
       animation: pulse 1.8s ease-out infinite;
+    }
+
+    .citypulse-marker.level-high {
+      background: rgba(148, 71, 23, 0.94);
+    }
+
+    .citypulse-marker.level-low {
+      background: rgba(185, 119, 61, 0.72);
     }
 
     .citypulse-marker.is-selected {
@@ -57,8 +65,8 @@
     }
 
     .citypulse-footstep {
-      width: 28px;
-      height: 28px;
+      width: var(--marker-size, 28px);
+      height: var(--marker-size, 28px);
       cursor: pointer;
       transform: translate(-50%, -50%) rotate(-18deg);
     }
@@ -73,19 +81,25 @@
     }
 
     .citypulse-footstep::before {
-      left: 4px;
-      top: 10px;
-      width: 10px;
-      height: 15px;
+      left: 14%;
+      top: 36%;
+      width: 36%;
+      height: 54%;
       border-radius: 60% 44% 55% 45%;
     }
 
     .citypulse-footstep::after {
-      right: 3px;
-      top: 1px;
-      width: 9px;
-      height: 14px;
+      right: 11%;
+      top: 4%;
+      width: 32%;
+      height: 50%;
       border-radius: 46% 58% 44% 56%;
+    }
+
+    .citypulse-footstep.is-selected::before,
+    .citypulse-footstep.is-selected::after {
+      background: #3d4f41;
+      border-color: rgba(255, 248, 232, 1);
     }
 
     .citypulse-popup {
@@ -120,8 +134,11 @@
     let map = null;
     let bridge = null;
     let markers = new Map();
-    let routePolyline = null;
+    let routeOuterPolyline = null;
+    let routeInnerPolyline = null;
+    let routeMarkers = [];
     let selectedPoiId = null;
+    let heatMode = "hot";
 
     function notifySelected(point) {
       if (bridge && bridge.pointSelected) {
@@ -145,10 +162,19 @@
       return point.marker_type === "footstep" ? "citypulse-footstep" : "citypulse-marker";
     }
 
+    function markerSizeFor(point) {
+      const raw = Number(point.marker_size || 24);
+      return Math.max(18, Math.min(44, raw));
+    }
+
     function makeMarker(point) {
       const markerNode = document.createElement("div");
-      markerNode.className = markerClassFor(point);
-      markerNode.title = point.poi_name || point.display_name || "";
+      const level = point.marker_level ? ` level-${point.marker_level}` : "";
+      markerNode.className = `${markerClassFor(point)}${level}`;
+      markerNode.title = point.marker_label || point.poi_name || point.display_name || "";
+      const size = markerSizeFor(point);
+      markerNode.style.setProperty("--marker-size", `${size}px`);
+      markerNode.style.setProperty("--pulse-alpha", String(Math.max(0.12, Math.min(0.34, Number(point.heat_percent || 0) / 260))));
       markerNode.addEventListener("click", () => {
         window.citypulseMap.selectPoi(point.poi_id);
         notifySelected(point);
@@ -163,51 +189,93 @@
 
       const popup = new AMap.InfoWindow({
         isCustom: true,
-        offset: new AMap.Pixel(0, -18),
-        content: `<div class="citypulse-popup">${point.display_name || point.poi_name || "City corner"}</div>`
+        offset: new AMap.Pixel(0, -Math.max(22, size)),
+        content: `<div class="citypulse-popup">${point.marker_label || point.display_name || point.poi_name || "City corner"}</div>`
       });
 
       marker.on("mouseover", () => popup.open(map, marker.getPosition()));
       marker.on("mouseout", () => popup.close());
       marker.setMap(map);
-      markers.set(String(point.poi_id), { marker, markerNode, point });
+      markers.set(String(point.poi_id), { marker, markerNode, popup, point });
     }
 
     function fitMarkers() {
       const overlays = Array.from(markers.values()).map((item) => item.marker);
-      if (routePolyline) {
-        overlays.push(routePolyline);
+      if (routeOuterPolyline) {
+        overlays.push(routeOuterPolyline);
       }
       if (overlays.length) {
         map.setFitView(overlays, false, [72, 72, 72, 72]);
+      } else if (map) {
+        map.setZoomAndCenter(12, [116.397428, 39.90923]);
       }
     }
 
     function drawRoute(points) {
-      if (routePolyline) {
-        routePolyline.setMap(null);
-        routePolyline = null;
-      }
+      clearRoute();
       const path = (points || [])
         .filter((point) => point.latitude && point.longitude)
         .map((point) => [Number(point.longitude), Number(point.latitude)]);
       if (path.length < 2) {
         return;
       }
-      routePolyline = new AMap.Polyline({
+      routeOuterPolyline = new AMap.Polyline({
+        path,
+        strokeColor: "#fff8e8",
+        strokeOpacity: 0.74,
+        strokeWeight: 8,
+        lineJoin: "round",
+        lineCap: "round",
+        zIndex: 19
+      });
+      routeInnerPolyline = new AMap.Polyline({
         path,
         strokeColor: "#944717",
         strokeOpacity: 0.82,
-        strokeWeight: 5,
+        strokeWeight: 4,
         lineJoin: "round",
         lineCap: "round",
         showDir: true,
         zIndex: 20
       });
-      routePolyline.setMap(map);
+      routeOuterPolyline.setMap(map);
+      routeInnerPolyline.setMap(map);
+
+      (points || [])
+        .filter((point) => point.latitude && point.longitude)
+        .forEach((point) => {
+          const node = document.createElement("div");
+          node.className = "citypulse-footstep";
+          node.style.setProperty("--marker-size", "24px");
+          const marker = new AMap.Marker({
+            position: [Number(point.longitude), Number(point.latitude)],
+            content: node,
+            anchor: "center",
+            zIndex: 22
+          });
+          marker.setMap(map);
+          routeMarkers.push(marker);
+        });
+    }
+
+    function clearRoute() {
+      if (routeOuterPolyline) {
+        routeOuterPolyline.setMap(null);
+        routeOuterPolyline = null;
+      }
+      if (routeInnerPolyline) {
+        routeInnerPolyline.setMap(null);
+        routeInnerPolyline = null;
+      }
+      routeMarkers.forEach((marker) => marker.setMap(null));
+      routeMarkers = [];
     }
 
     window.citypulseMap = {
+      setHeatMode(mode) {
+        heatMode = mode || "hot";
+      },
+
       setPoints(points) {
         markers.forEach((item) => item.marker.setMap(null));
         markers.clear();
@@ -227,7 +295,13 @@
       selectPoi(poiId) {
         selectedPoiId = String(poiId);
         markers.forEach((item, key) => {
-          item.markerNode.classList.toggle("is-selected", key === selectedPoiId);
+          const selected = key === selectedPoiId;
+          item.markerNode.classList.toggle("is-selected", selected);
+          if (selected && map) {
+            const position = item.marker.getPosition();
+            map.panTo(position);
+            item.popup.open(map, position);
+          }
         });
       },
 

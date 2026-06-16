@@ -39,8 +39,10 @@ class ExploreMapView(QWidget):
 
     def set_heat_mode(self, mode):
         self._heat_mode = mode
+        self._points = [self._normalize_point(point) for point in self._points]
         self.fallback_map.set_heat_mode(mode)
-        self.web_map.set_points([self._normalize_point(point) for point in self._points])
+        self.web_map.set_heat_mode(mode)
+        self.web_map.set_points(self._points)
 
     def set_route_points(self, route_points):
         self._route_points = [self._normalize_point(point, marker_type="footstep") for point in route_points or []]
@@ -63,6 +65,7 @@ class ExploreMapView(QWidget):
 
     def _show_web_map(self):
         self.layout.setCurrentWidget(self.web_map)
+        self.web_map.set_heat_mode(self._heat_mode)
         self.web_map.set_points(self._points)
         self.web_map.set_route_points(self._route_points)
         if self._selected_poi_id is not None:
@@ -73,10 +76,39 @@ class ExploreMapView(QWidget):
 
     def _normalize_point(self, point, marker_type=None):
         normalized = dict(point)
+        heat = self._safe_int(normalized.get("heat_percent"), default=0)
+        route_count = self._safe_int(normalized.get("route_count"), default=0)
         if marker_type:
             normalized["marker_type"] = marker_type
         elif self._heat_mode == "hidden":
             normalized["marker_type"] = "footstep"
         else:
             normalized["marker_type"] = "pulse"
+        normalized["heat_percent"] = heat
+        normalized["route_count"] = route_count
+        normalized["marker_size"] = self._marker_size(heat, route_count)
+        normalized["marker_level"] = self._marker_level(heat)
+        normalized["marker_label"] = (
+            normalized.get("display_name")
+            or normalized.get("poi_name")
+            or "City corner"
+        )
         return normalized
+
+    def _safe_int(self, value, default=0):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return default
+
+    def _marker_size(self, heat, route_count):
+        if self._heat_mode == "hidden":
+            return 24 + max(0, min(4, 5 - route_count)) * 2
+        return 22 + min(18, max(0, heat) // 8)
+
+    def _marker_level(self, heat):
+        if heat >= 78:
+            return "high"
+        if heat >= 42:
+            return "medium"
+        return "low"
