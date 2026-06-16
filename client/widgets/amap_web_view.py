@@ -1,4 +1,6 @@
 import json
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, QUrl, pyqtSignal, pyqtSlot
@@ -8,14 +10,25 @@ from citywalk_backend.core.config import amap_config
 
 try:
     from PyQt6.QtWebChannel import QWebChannel
+    from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
     from PyQt6.QtWebEngineWidgets import QWebEngineView
 except ImportError:
     QWebChannel = None
+    QWebEnginePage = None
+    QWebEngineSettings = None
     QWebEngineView = None
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 AMAP_HTML = PROJECT_ROOT / "client" / "resources" / "map" / "amap_map.html"
+
+
+def _json_default(value):
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    return str(value)
 
 
 class AMapBridge(QObject):
@@ -40,6 +53,14 @@ class AMapBridge(QObject):
         self.map_failed.emit(message)
 
 
+class DiagnosticWebEnginePage(QWebEnginePage if QWebEnginePage is not None else QObject):
+    console_message = pyqtSignal(str)
+
+    def javaScriptConsoleMessage(self, level, message, line_number, source_id):
+        self.console_message.emit(f"{source_id}:{line_number}: {message}")
+        super().javaScriptConsoleMessage(level, message, line_number, source_id)
+
+
 class AMapWebView(QWidget):
     point_selected = pyqtSignal(dict)
     item_selected = pyqtSignal(dict)
@@ -54,6 +75,7 @@ class AMapWebView(QWidget):
         self._pending_heat_mode = "hot"
         self._is_web_ready = False
         self.is_available = False
+        self.last_error = ""
 
         self.layout = QStackedLayout(self)
         self.layout.setContentsMargins(0, 0, 0, 0)
@@ -69,7 +91,10 @@ class AMapWebView(QWidget):
         self.web_view = None
         self.bridge = None
         self.channel = None
-        if self._can_use_web_map():
+        can_use, reason = self._web_map_availability()
+        self.last_error = "" if can_use else reason
+        self.fallback_label.setText(self._fallback_text(self.last_error))
+        if can_use:
             self.is_available = True
             self._build_web_view()
 
@@ -102,15 +127,35 @@ class AMapWebView(QWidget):
         self._run_js("resetView")
 
     def _can_use_web_map(self):
-        return (
-            QWebEngineView is not None
-            and QWebChannel is not None
-            and AMAP_HTML.exists()
-            and amap_config.is_configured
-        )
+        return self._web_map_availability()[0]
+
+    def _web_map_availability(self):
+        if QWebEngineView is None:
+            return False, "PyQt6-WebEngine is not installed or cannot be imported."
+        if QWebChannel is None:
+            return False, "PyQt6 QtWebChannel is not installed or cannot be imported."
+        if not AMAP_HTML.exists():
+            return False, f"AMap HTML file is missing: {AMAP_HTML}"
+        if not amap_config.is_configured:
+            return False, "AMAP_WEB_KEY is empty in backend/.env."
+        return True, ""
+
+    def _fallback_text(self, reason):
+        if reason:
+            return f"AMap is unavailable. Local fallback map stays active.\n\nReason: {reason}"
+        return "AMap is not ready yet. Local fallback map stays active."
 
     def _build_web_view(self):
         self.web_view = QWebEngineView(self)
+        if QWebEnginePage is not None:
+            page = DiagnosticWebEnginePage(self.web_view)
+            page.console_message.connect(self._on_console_message)
+            self.web_view.setPage(page)
+        if QWebEngineSettings is not None:
+            settings = self.web_view.page().settings()
+            settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
+            settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)
+            settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
         self.bridge = AMapBridge(self)
         self.bridge.point_selected.connect(self.point_selected.emit)
         self.bridge.point_selected.connect(self.item_selected.emit)
@@ -144,9 +189,7 @@ class AMapWebView(QWidget):
 
     def _on_load_finished(self, ok):
         if not ok:
-            self._is_web_ready = False
-            self.layout.setCurrentWidget(self.fallback_label)
-            self.map_failed.emit("AMap HTML failed to load")
+            self._fail("AMap HTML failed to load")
             return
 
     def _on_map_ready(self):
@@ -158,9 +201,19 @@ class AMapWebView(QWidget):
         self.map_ready.emit()
 
     def _on_map_failed(self, message):
+        self._fail(message)
+
+    def _on_console_message(self, message):
+        if "AMap" in message or "webapi.amap.com" in message or "Invalid" in message or "Error" in message:
+            self.last_error = f"JavaScript console: {message}"
+            self.fallback_label.setText(self._fallback_text(self.last_error))
+
+    def _fail(self, message):
         self._is_web_ready = False
+        self.last_error = str(message or "AMap failed to load")
+        self.fallback_label.setText(self._fallback_text(self.last_error))
         self.layout.setCurrentWidget(self.fallback_label)
-        self.map_failed.emit(message)
+        self.map_failed.emit(self.last_error)
 
     def _run_js(self, function_name, payload=None):
         if not self._is_web_ready or self.web_view is None:
@@ -171,6 +224,6 @@ class AMapWebView(QWidget):
             script = (
                 "window.citypulseMap && "
                 f"window.citypulseMap.{function_name}("
-                f"{json.dumps(payload, ensure_ascii=False)});"
+                f"{json.dumps(payload, ensure_ascii=False, default=_json_default)});"
             )
         self.web_view.page().runJavaScript(script)

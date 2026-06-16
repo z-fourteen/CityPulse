@@ -24,6 +24,7 @@ class ExploreMapCanvas(QWidget):
         self._hover_poi_id = None
         self._zoom = 1.0
         self._offset = QPointF(0, 0)
+        self.fallback_reason = ""
         self._last_drag_pos = None
         self._screen_points = {}
         self._texture = QPixmap(str(PROJECT_ROOT / "client" / "resources" / "auth" / "paper_texture.png"))
@@ -36,6 +37,10 @@ class ExploreMapCanvas(QWidget):
     def set_points(self, points):
         self.points = list(points)
         self._screen_points.clear()
+        self.update()
+
+    def set_fallback_reason(self, reason):
+        self.fallback_reason = str(reason or "")
         self.update()
 
     def set_heat_mode(self, mode):
@@ -76,6 +81,7 @@ class ExploreMapCanvas(QWidget):
         self._paint_route(painter)
         self._paint_points(painter)
         self._paint_compass_hint(painter)
+        self._paint_fallback_reason(painter)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -251,6 +257,22 @@ class ExploreMapCanvas(QWidget):
         painter.drawLine(center, QPointF(center.x() - 8, center.y() + 11))
         painter.setPen(QColor("#f8e8c0"))
         painter.drawText(box, Qt.AlignmentFlag.AlignCenter, "N")
+
+    def _paint_fallback_reason(self, painter):
+        if not self.fallback_reason:
+            return
+
+        text = "高德地图未显示，当前为本地备用地图。\n" + self.fallback_reason
+        rect = QRectF(28, 26, min(620, self.width() - 160), 64)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(255, 250, 239, 226))
+        painter.drawRoundedRect(rect, 12, 12)
+
+        font = QFont(self.font())
+        font.setPointSize(9)
+        painter.setFont(font)
+        painter.setPen(QColor("#6b3b18"))
+        painter.drawText(rect.adjusted(14, 9, -14, -9), Qt.AlignmentFlag.AlignVCenter, text)
 
     def _project_all_points(self):
         return {point["poi_id"]: self._project(point) for point in self.points}

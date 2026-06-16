@@ -30,7 +30,7 @@ class ExploreMapView(QWidget):
         self.web_map.map_ready.connect(self._show_web_map)
         self.web_map.map_failed.connect(self._show_fallback_map)
         if not self.web_map.is_available:
-            self._show_fallback_map()
+            self._show_fallback_map(self.web_map.last_error)
 
     def set_points(self, points):
         self._points = [self._normalize_point(point) for point in points or []]
@@ -64,6 +64,7 @@ class ExploreMapView(QWidget):
         self.layout.currentWidget().reset_view()
 
     def _show_web_map(self):
+        self.fallback_map.set_fallback_reason("")
         self.layout.setCurrentWidget(self.web_map)
         self.web_map.set_heat_mode(self._heat_mode)
         self.web_map.set_points(self._points)
@@ -71,7 +72,8 @@ class ExploreMapView(QWidget):
         if self._selected_poi_id is not None:
             self.web_map.select_poi(self._selected_poi_id)
 
-    def _show_fallback_map(self, _message=None):
+    def _show_fallback_map(self, message=None):
+        self.fallback_map.set_fallback_reason(message)
         self.layout.setCurrentWidget(self.fallback_map)
 
     def _normalize_point(self, point, marker_type=None):
