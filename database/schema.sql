@@ -54,6 +54,7 @@ CREATE TABLE `City` (
     `city_name` VARCHAR(50) NOT NULL,
     `province` VARCHAR(50) NOT NULL,
     `region` VARCHAR(50) NULL,
+    `pinyin_initial` CHAR(1) NULL,
     `latitude` DECIMAL(10,8) NOT NULL,
     `longitude` DECIMAL(11,8) NOT NULL,
     `description` TEXT NULL,

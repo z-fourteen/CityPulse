@@ -28,5 +28,6 @@ SOURCE database/schema.sql;
 SOURCE database/indexes.sql;
 SOURCE database/views.sql;
 SOURCE database/seed.sql;
+SOURCE database/city_seed.sql;
 
 SHOW TABLES;

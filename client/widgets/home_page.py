@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from citywalk_backend.services.city_service import CityService
 from citywalk_backend.services.collection_service import CollectionService
 from citywalk_backend.services.route_service import RouteService
 from PyQt6.QtCore import (
@@ -38,39 +39,6 @@ from PyQt6.QtWidgets import (
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-HOT_CITIES = [
-    "北京",
-    "上海",
-    "广州",
-    "深圳",
-    "杭州",
-    "南京",
-    "成都",
-    "重庆",
-    "西安",
-    "苏州",
-    "武汉",
-    "长沙",
-]
-
-ALL_CITIES_BY_LETTER = {
-    "B": ["北京", "保定", "包头"],
-    "C": ["成都", "重庆", "长沙", "长春", "常州"],
-    "D": ["大连", "东莞"],
-    "F": ["佛山", "福州"],
-    "G": ["广州", "贵阳"],
-    "H": ["杭州", "合肥", "哈尔滨", "海口"],
-    "J": ["济南", "嘉兴", "金华"],
-    "K": ["昆明"],
-    "N": ["南京", "宁波", "南昌", "南宁"],
-    "Q": ["青岛", "泉州"],
-    "S": ["上海", "深圳", "苏州", "沈阳", "石家庄"],
-    "T": ["天津", "太原"],
-    "W": ["武汉", "无锡", "温州"],
-    "X": ["西安", "厦门", "徐州"],
-    "Z": ["郑州", "珠海"],
-}
 
 MENU_STYLE = """
 QMenu#homeFilterMenu {
@@ -177,10 +145,28 @@ class FilterChip(QToolButton):
         self.setText(f"{self.title} · {suffix}  ▾" if suffix else f"{self.title}  ▾")
 
 
+def _city_names(cities):
+    return [city["city_name"] if isinstance(city, dict) else str(city) for city in cities]
+
+
+def _group_cities_by_initial(cities):
+    grouped = {}
+    for city in cities:
+        if isinstance(city, dict):
+            name = city.get("city_name")
+            initial = city.get("pinyin_initial") or "#"
+        else:
+            name = str(city)
+            initial = "#"
+        if name:
+            grouped.setdefault(str(initial).upper(), []).append(name)
+    return {key: sorted(values) for key, values in sorted(grouped.items())}
+
+
 class CityPickerPanel(QWidget):
     city_selected = pyqtSignal(object)
 
-    def __init__(self, common_cities, parent=None):
+    def __init__(self, common_cities, hot_cities, all_cities, parent=None):
         super().__init__(parent)
         self.setObjectName("homeCityPickerPanel")
         self.setMinimumWidth(520)
@@ -189,9 +175,9 @@ class CityPickerPanel(QWidget):
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(12)
 
-        self._add_section(layout, "常用城市", common_cities, empty_text="暂无")
-        self._add_section(layout, "热门城市", HOT_CITIES)
-        self._add_all_cities(layout)
+        self._add_section(layout, "常用城市", _city_names(common_cities), empty_text="暂无")
+        self._add_section(layout, "热门城市", _city_names(hot_cities), empty_text="暂无")
+        self._add_all_cities(layout, all_cities)
 
     def _add_section(self, parent_layout, title, cities, empty_text=None):
         title_label = QLabel(title)
@@ -214,7 +200,7 @@ class CityPickerPanel(QWidget):
             row_layout.addStretch()
         parent_layout.addWidget(row)
 
-    def _add_all_cities(self, parent_layout):
+    def _add_all_cities(self, parent_layout, all_cities):
         title_label = QLabel("所有城市")
         title_label.setObjectName("homeCitySectionTitle")
         parent_layout.addWidget(title_label)
@@ -230,7 +216,13 @@ class CityPickerPanel(QWidget):
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(8)
 
-        for letter, cities in ALL_CITIES_BY_LETTER.items():
+        grouped_cities = _group_cities_by_initial(all_cities)
+        if not grouped_cities:
+            empty = QLabel("暂无")
+            empty.setObjectName("homeCityEmpty")
+            content_layout.addWidget(empty)
+
+        for letter, cities in grouped_cities.items():
             row = QWidget()
             row_layout = QHBoxLayout(row)
             row_layout.setContentsMargins(0, 0, 0, 0)
@@ -260,7 +252,7 @@ class CityPickerPanel(QWidget):
 class CityFilterChip(QToolButton):
     changed = pyqtSignal(str, object)
 
-    def __init__(self, common_cities, parent=None):
+    def __init__(self, common_cities, hot_cities, all_cities, parent=None):
         super().__init__(parent)
         self.title = "城市"
         self.value = None
@@ -277,7 +269,7 @@ class CityFilterChip(QToolButton):
         clear_action.triggered.connect(lambda: self._select(None))
         self.menu.addSeparator()
 
-        panel = CityPickerPanel(common_cities)
+        panel = CityPickerPanel(common_cities, hot_cities, all_cities)
         panel.city_selected.connect(self._select)
         action = QWidgetAction(self.menu)
         action.setDefaultWidget(panel)
@@ -304,7 +296,7 @@ class SearchPanel(QFrame):
     search_changed = pyqtSignal(str)
     filter_changed = pyqtSignal(str, object)
 
-    def __init__(self, common_cities=None, parent=None):
+    def __init__(self, common_cities=None, hot_cities=None, all_cities=None, parent=None):
         super().__init__(parent)
         self.setObjectName("homeSearchPanel")
 
@@ -332,7 +324,7 @@ class SearchPanel(QFrame):
         chip_layout.setSpacing(10)
 
         chips = [
-            CityFilterChip(common_cities or []),
+            CityFilterChip(common_cities or [], hot_cities or [], all_cities or []),
             FilterChip(
                 "距离",
                 [
@@ -617,6 +609,7 @@ class HomePage(PaperCanvas):
     def __init__(self, current_user, parent=None):
         super().__init__(parent)
         self.current_user = current_user
+        self.city_service = CityService()
         self.route_service = RouteService()
         self.collection_service = CollectionService()
         self.routes = []
@@ -625,12 +618,15 @@ class HomePage(PaperCanvas):
         self.filters = {}
         self.search_text = ""
         self.sort_by = "hot"
-        self.common_cities = self._load_common_cities()
+        self.common_cities = []
+        self.hot_cities = []
+        self.all_cities = []
+        self._load_city_options()
         self._build_ui()
         self.refresh()
 
     def _build_ui(self):
-        self.search_panel = SearchPanel(self.common_cities)
+        self.search_panel = SearchPanel(self.common_cities, self.hot_cities, self.all_cities)
         self.search_panel.search_changed.connect(self._set_search_text)
         self.search_panel.filter_changed.connect(self._set_filter)
 
@@ -739,23 +735,17 @@ class HomePage(PaperCanvas):
         self.hot_sort_button.setChecked(self.sort_by == "hot")
         self.time_sort_button.setChecked(self.sort_by == "updated")
 
-    def _load_common_cities(self):
+    def _load_city_options(self):
         try:
-            created_routes = self.route_service.list_created_routes(
-                self.current_user["user_id"],
-                published_only=True,
+            self.common_cities = self.city_service.list_user_published_cities(
+                self.current_user.get("user_id")
             )
+            self.hot_cities = self.city_service.list_hot_cities(limit=12)
+            self.all_cities = self.city_service.list_all_cities()
         except Exception:
-            return []
-
-        cities = []
-        seen = set()
-        for route in created_routes:
-            city = route.get("city_name")
-            if city and city not in seen:
-                cities.append(city)
-                seen.add(city)
-        return cities
+            self.common_cities = []
+            self.hot_cities = []
+            self.all_cities = []
 
     def _set_search_text(self, text):
         self.search_text = text.strip().lower()

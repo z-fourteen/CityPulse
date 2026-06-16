@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QComboBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -23,6 +24,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from citywalk_backend.services.city_service import CityService
 from citywalk_backend.services.poi_service import POIService
 from citywalk_backend.services.route_service import RouteService
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
@@ -455,8 +457,10 @@ class PublishRoutePage(PublishPaperCanvas):
     def __init__(self, current_user, parent=None):
         super().__init__(parent)
         self.current_user = current_user
+        self.city_service = CityService()
         self.poi_service = POIService()
         self.route_service = RouteService()
+        self.cities = []
         self.pois = []
         self.selected_pois = []
         self.notes = {}
@@ -486,6 +490,10 @@ class PublishRoutePage(PublishPaperCanvas):
         self.title_input = QLineEdit()
         self.title_input.setObjectName("publishTitleInput")
         self.title_input.setPlaceholderText("给这条 City Walk 起一个名字")
+
+        self.city_combo = QComboBox()
+        self.city_combo.setObjectName("publishCityCombo")
+        self.city_combo.currentIndexChanged.connect(self._city_changed)
 
         self.distance_label = QLabel("0.0 km")
         self.distance_label.setObjectName("publishMetricValue")
@@ -550,6 +558,8 @@ class PublishRoutePage(PublishPaperCanvas):
         right_layout.setSpacing(12)
         right_layout.addWidget(QLabel("路线标题"))
         right_layout.addWidget(self.title_input)
+        right_layout.addWidget(QLabel("路线城市"))
+        right_layout.addWidget(self.city_combo)
         right_layout.addLayout(metrics)
         right_layout.addWidget(self.stay_label)
         right_layout.addWidget(self.stay_slider)
@@ -591,12 +601,45 @@ class PublishRoutePage(PublishPaperCanvas):
         layout.addWidget(content)
 
     def refresh(self):
+        self._load_cities()
         try:
-            self.pois = self.poi_service.search_pois()
+            self.pois = self.poi_service.search_pois(city_id=self._selected_city_id())
         except Exception as exc:
             QMessageBox.warning(self, "POI 加载失败", str(exc))
             self.pois = []
         self.map_canvas.set_pois(self.pois)
+
+    def _load_cities(self):
+        if self.cities:
+            return
+        try:
+            self.cities = self.city_service.list_all_cities()
+        except Exception as exc:
+            QMessageBox.warning(self, "城市加载失败", str(exc))
+            self.cities = []
+
+        self.city_combo.blockSignals(True)
+        self.city_combo.clear()
+        for city in self.cities:
+            label = f"{city['city_name']} · {city['province']}"
+            self.city_combo.addItem(label, city["city_id"])
+        self.city_combo.blockSignals(False)
+
+    def _selected_city_id(self):
+        if self.city_combo.count() == 0:
+            return None
+        return self.city_combo.currentData()
+
+    def _city_changed(self):
+        try:
+            self.pois = self.poi_service.search_pois(city_id=self._selected_city_id())
+        except Exception as exc:
+            QMessageBox.warning(self, "POI 加载失败", str(exc))
+            self.pois = []
+        self.selected_pois = []
+        self.notes = {}
+        self.map_canvas.set_pois(self.pois)
+        self._sync_nodes()
 
     def _metric_card(self, title, value_label):
         card = QFrame()
@@ -674,7 +717,10 @@ class PublishRoutePage(PublishPaperCanvas):
             QMessageBox.warning(self, "路线节点不足", "至少选择 2 个地点，才能串成一条路线。")
             return
 
-        city_id = self._infer_city_id()
+        city_id = self._selected_city_id()
+        if city_id is None:
+            QMessageBox.warning(self, "缺少路线城市", "请先选择这条路线所属的城市。")
+            return
         route_data = {
             "route_name": title,
             "theme_id": self.selected_theme_id,
@@ -704,13 +750,6 @@ class PublishRoutePage(PublishPaperCanvas):
         QMessageBox.information(self, "已提交审核", "路线已提交审核，管理员通过后会出现在首页。")
         self.route_submitted.emit(route_id)
         self._reset_form()
-
-    def _infer_city_id(self):
-        if self.selected_pois and self.selected_pois[0].get("city_id"):
-            return self.selected_pois[0]["city_id"]
-        city_name = self.selected_pois[0].get("city_name") if self.selected_pois else ""
-        city_ids = {"北京": 1, "上海": 2, "杭州": 3}
-        return city_ids.get(city_name, 1)
 
     def _detail_description(self):
         lines = []

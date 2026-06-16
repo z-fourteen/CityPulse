@@ -14,6 +14,8 @@ ALTER TABLE `Category`
 ALTER TABLE `City`
     ADD CONSTRAINT `uk_city_name` UNIQUE (`city_name`);
 
+CREATE INDEX `idx_city_initial_name` ON `City` (`pinyin_initial`, `city_name`);
+
 ALTER TABLE `POI`
     ADD CONSTRAINT `uk_poi_coordinate` UNIQUE (`latitude`, `longitude`);
 
