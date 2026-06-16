@@ -801,6 +801,73 @@ QDialog#routePreviewDialog {
     border-radius: 8px;
 }
 
+QDialog#auditDetailDialog {
+    background: #f9f2e8;
+    border: 1px solid #ddcfbc;
+    border-radius: 10px;
+}
+
+QScrollArea#auditDetailScroll {
+    background: transparent;
+    border: none;
+}
+
+QWidget#auditDetailContent {
+    background: transparent;
+}
+
+QPushButton#auditDetailButton {
+    background: #f3e4cd;
+    border: 1px solid #d2b084;
+    border-radius: 6px;
+    color: #7f4c24;
+    font-weight: 700;
+    padding: 6px 12px;
+}
+
+QPushButton#auditDetailButton:hover {
+    background: #ead5b7;
+    border-color: #bf935f;
+}
+
+QPushButton#auditDetailButton:pressed {
+    background: #dfc29e;
+}
+
+QLabel#auditDetailTitle {
+    color: #2f2a24;
+    font-size: 22px;
+    font-weight: 800;
+}
+
+QLabel#auditDetailMeta {
+    color: #6f6255;
+    font-size: 13px;
+}
+
+QTextEdit#auditDetailBody {
+    background: #fffdf8;
+    border: 1px solid #e2d6c4;
+    border-radius: 8px;
+    color: #2f2a24;
+    padding: 6px 8px;
+}
+
+QListWidget#auditPoiList {
+    background: #fffdf8;
+    border: 1px solid #e2d6c4;
+    border-radius: 8px;
+    padding: 6px;
+}
+
+QListWidget#auditPoiList::item {
+    background: #f9f2e8;
+    border: 1px solid #eadfce;
+    border-radius: 8px;
+    margin: 4px 0;
+    padding: 10px;
+}
+
 QLabel#previewCover {
     background: #d9b37b;
     border-radius: 8px;
