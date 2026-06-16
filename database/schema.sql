@@ -25,7 +25,7 @@ CREATE TABLE `User` (
     `password` VARCHAR(255) NOT NULL,
     `phone_number` VARCHAR(100) NOT NULL,
     `avatar_url` VARCHAR(255) NULL,
-    `role` ENUM('user', 'editor', 'admin') NOT NULL DEFAULT 'user',
+    `role` ENUM('user', 'admin') NOT NULL DEFAULT 'user',
     `register_time` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `last_login` TIMESTAMP NULL DEFAULT NULL,
     PRIMARY KEY (`user_id`),

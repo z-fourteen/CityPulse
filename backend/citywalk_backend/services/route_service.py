@@ -33,8 +33,8 @@ class RouteService:
             "reviews": self.review_repository.list_by_route(route_id),
         }
 
-    def create_route(self, editor_user, route_data, poi_items):
-        self._require_role(editor_user, "editor")
+    def create_route(self, user, route_data, poi_items):
+        self._require_login(user)
         self._validate_poi_items(poi_items)
 
         with transaction() as cursor:
@@ -44,8 +44,8 @@ class RouteService:
                 city_id=route_data["city_id"],
                 description=route_data.get("description"),
                 cover_image_url=route_data.get("cover_image_url"),
-                creator_id=editor_user["user_id"],
-                status=route_data.get("status", "draft"),
+                creator_id=user["user_id"],
+                status="pending",
                 total_distance=route_data.get("total_distance", 0),
                 estimated_duration=route_data.get("estimated_duration", 0),
                 cursor=cursor,
@@ -60,8 +60,9 @@ class RouteService:
             self._insert_route_pois(route_id, poi_items, cursor)
             return route_id
 
-    def edit_route(self, editor_user, route_id, route_data, poi_items):
-        self._require_role(editor_user, "editor")
+    def edit_route(self, user, route_id, route_data, poi_items):
+        self._require_route_owner_or_admin(user, route_id)
+        is_admin = has_role(user.get("role"), "admin")
         self._validate_poi_items(poi_items)
 
         with transaction() as cursor:
@@ -85,10 +86,12 @@ class RouteService:
             )
             self.route_repository.delete_route_pois(route_id, cursor=cursor)
             self._insert_route_pois(route_id, poi_items, cursor)
+            if not is_admin:
+                self.route_repository.update_status(route_id, "pending", cursor=cursor)
             return route_id
 
-    def submit_route_for_audit(self, editor_user, route_id):
-        self._require_role(editor_user, "editor")
+    def submit_route_for_audit(self, user, route_id):
+        self._require_route_owner_or_admin(user, route_id)
         with transaction() as cursor:
             return self.route_repository.update_status(route_id, "pending", cursor=cursor)
 
@@ -102,7 +105,7 @@ class RouteService:
         return affected_rows
 
     def archive_route(self, user, route_id):
-        self._require_role(user, "editor")
+        self._require_role(user, "admin")
         with transaction() as cursor:
             return self.route_repository.update_status(route_id, "archived", cursor=cursor)
 
@@ -125,7 +128,22 @@ class RouteService:
             if "poi_id" not in item:
                 raise ValueError("Each route POI item must contain poi_id.")
 
+    def _require_login(self, user):
+        if not user or not user.get("user_id"):
+            raise PermissionError("Login is required.")
+
     def _require_role(self, user, required_role):
         if not user or not has_role(user.get("role"), required_role):
             raise PermissionError(f"Role '{required_role}' is required.")
+
+    def _require_route_owner_or_admin(self, user, route_id):
+        self._require_login(user)
+        if has_role(user.get("role"), "admin"):
+            return
+
+        route = self.route_repository.get_route_for_permission(route_id)
+        if not route:
+            raise ValueError("Route not found.")
+        if route["creator_id"] != user["user_id"]:
+            raise PermissionError("Only the route creator or an admin can edit this route.")
 

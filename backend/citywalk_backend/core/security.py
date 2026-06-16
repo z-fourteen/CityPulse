@@ -37,5 +37,7 @@ def verify_password(password: str, stored_password: str) -> bool:
 
 
 def has_role(user_role: str, required_role: str) -> bool:
-    role_rank = {"user": 1, "editor": 2, "admin": 3}
-    return role_rank.get(user_role, 0) >= role_rank.get(required_role, 0)
+    role_rank = {"user": 1, "admin": 2}
+    if user_role not in role_rank or required_role not in role_rank:
+        return False
+    return role_rank[user_role] >= role_rank[required_role]

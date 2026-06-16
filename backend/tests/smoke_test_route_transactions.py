@@ -15,7 +15,8 @@ def main():
 
     route_service_module.transaction = rollback_transaction
 
-    editor_user = {"user_id": 2, "username": "bob_editor", "role": "editor"}
+    owner_user = {"user_id": 2, "username": "bob_editor", "role": "user"}
+    other_user = {"user_id": 1, "username": "alice", "role": "user"}
     admin_user = {"user_id": 3, "username": "admin", "role": "admin"}
 
     route_data = {
@@ -39,7 +40,7 @@ def main():
 
     try:
         service = RouteService()
-        route_id = service.create_route(editor_user, route_data, poi_items)
+        route_id = service.create_route(owner_user, route_data, poi_items)
 
         with connection.cursor() as cursor:
             cursor.execute("SELECT `status` FROM `Route` WHERE `route_id` = %s", (route_id,))
@@ -55,12 +56,19 @@ def main():
             )
             created_pois = cursor.fetchall()
 
-        if created_route["status"] != "draft":
-            raise AssertionError("Created route status should be draft.")
+        if created_route["status"] != "pending":
+            raise AssertionError("Created route status should be pending.")
         if [row["poi_id"] for row in created_pois] != [1, 2, 1]:
             raise AssertionError("Route_POI should allow duplicated POI in one route.")
 
-        service.submit_route_for_audit(editor_user, route_id)
+        try:
+            service.edit_route(other_user, route_id, route_data, poi_items)
+        except PermissionError:
+            pass
+        else:
+            raise AssertionError("Non-owner user should not be allowed to edit another user's route.")
+
+        service.edit_route(owner_user, route_id, route_data, poi_items)
         service.audit_route(admin_user, route_id, approved=True)
 
         with connection.cursor() as cursor:
@@ -73,7 +81,8 @@ def main():
         print("Route transaction smoke test passed.")
         print(f"Temporary route id: {route_id}")
         print("Duplicated POI sequence: [1, 2, 1]")
-        print("Audit transition: draft -> pending -> published")
+        print("Ownership check: non-owner edit rejected, owner edit allowed")
+        print("Audit transition: pending -> published")
         print("Rolling back temporary writes.")
     finally:
         connection.rollback()

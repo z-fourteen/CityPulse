@@ -53,6 +53,7 @@ class RouteRepository:
             SELECT
                 r.`route_id`,
                 r.`route_name`,
+                r.`creator_id`,
                 t.`theme_name`,
                 c.`city_name`,
                 u.`username` AS `creator_name`,
@@ -76,6 +77,19 @@ class RouteRepository:
             LEFT JOIN `Route_Detail` rd ON r.`route_id` = rd.`route_id`
             WHERE r.`route_id` = %s
               AND r.`status` = 'published'
+        """
+        with get_cursor() as cursor:
+            cursor.execute(sql, (route_id,))
+            return cursor.fetchone()
+
+    def get_route_for_permission(self, route_id):
+        sql = """
+            SELECT
+                `route_id`,
+                `creator_id`,
+                `status`
+            FROM `Route`
+            WHERE `route_id` = %s
         """
         with get_cursor() as cursor:
             cursor.execute(sql, (route_id,))
