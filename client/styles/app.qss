@@ -324,14 +324,14 @@ QToolButton#routeDetailBinderButton:checked {
 }
 
 QFrame#routeDetailStatPanel {
-    background: rgba(255, 255, 255, 216);
-    border: 1px solid rgba(255, 255, 255, 170);
+    background-color: rgba(255, 255, 255, 224);
+    border: 1px solid rgba(255, 255, 255, 205);
     border-radius: 8px;
 }
 
 QFrame#routeDetailStatChip {
-    background: rgba(255, 250, 239, 130);
-    border: 1px solid rgba(214, 197, 170, 120);
+    background-color: rgba(255, 250, 239, 188);
+    border: 1px solid rgba(214, 197, 170, 150);
     border-radius: 7px;
 }
 
@@ -348,7 +348,7 @@ QLabel#routeDetailStatValue {
 }
 
 QPushButton#routeDetailCTA {
-    background: #3D4F41;
+    background-color: #3D4F41;
     border: 3px solid rgba(255, 250, 239, 210);
     border-radius: 27px;
     color: #fffaf3;
@@ -358,12 +358,12 @@ QPushButton#routeDetailCTA {
 }
 
 QPushButton#routeDetailCTA:hover {
-    background: #314234;
+    background-color: #314234;
     border-color: #D6B16B;
 }
 
 QPushButton#routeDetailCTA:disabled {
-    background: #9ba090;
+    background-color: #9ba090;
     border-color: rgba(255, 250, 239, 150);
 }
 
