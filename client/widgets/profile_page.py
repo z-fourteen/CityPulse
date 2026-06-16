@@ -7,6 +7,7 @@ from PyQt6.QtCore import (
     QPointF,
     QRectF,
     Qt,
+    QUrl,
     QVariantAnimation,
     pyqtSignal,
 )
@@ -19,6 +20,7 @@ from PyQt6.QtGui import (
     QPen,
     QPixmap,
 )
+from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from PyQt6.QtWidgets import (
     QFrame,
     QDialog,
@@ -41,6 +43,7 @@ from citywalk_backend.services.auth_service import AuthService
 from citywalk_backend.services.collection_service import CollectionService
 from citywalk_backend.services.route_service import RouteService
 
+from client.map.static_amap_provider import StaticAMapProvider
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 
@@ -585,6 +588,9 @@ class FootprintMap(QWidget):
         super().__init__(parent)
         self.routes = []
         self.active_route = None
+        self.static_provider = StaticAMapProvider()
+        self.static_pixmap = QPixmap()
+        self._network = QNetworkAccessManager(self)
         self.setObjectName("footprintMap")
         self.setMinimumHeight(330)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -592,6 +598,8 @@ class FootprintMap(QWidget):
     def set_routes(self, routes):
         self.routes = routes
         self.active_route = routes[0] if routes else None
+        self.static_pixmap = QPixmap()
+        self._load_static_map()
         self.update()
 
     def mousePressEvent(self, event):
@@ -604,25 +612,28 @@ class FootprintMap(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
 
-        painter.setPen(QPen(QColor("#D4C5AD"), 1))
-        painter.setBrush(QColor("#EFE6D5"))
-        painter.drawRoundedRect(rect, 12, 12)
+        if not self.static_pixmap.isNull():
+            self._paint_static_map(painter, rect)
+        else:
+            painter.setPen(QPen(QColor("#D4C5AD"), 1))
+            painter.setBrush(QColor("#EFE6D5"))
+            painter.drawRoundedRect(rect, 12, 12)
 
-        painter.setPen(QPen(QColor("#D8CCB9"), 1, Qt.PenStyle.DashLine))
-        for y in range(40, self.height(), 44):
-            painter.drawLine(24, y, self.width() - 24, y + 12)
-        for x in range(52, self.width(), 92):
-            painter.drawLine(x, 26, x - 18, self.height() - 26)
+            painter.setPen(QPen(QColor("#D8CCB9"), 1, Qt.PenStyle.DashLine))
+            for y in range(40, self.height(), 44):
+                painter.drawLine(24, y, self.width() - 24, y + 12)
+            for x in range(52, self.width(), 92):
+                painter.drawLine(x, 26, x - 18, self.height() - 26)
 
-        points = self._scaled_points(rect.adjusted(34, 30, -34, -88))
-        for route_data, route_points in points:
-            if len(route_points) >= 2:
-                painter.setPen(QPen(QColor("#944717"), 2.2, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap))
-                for start, end in zip(route_points, route_points[1:]):
-                    painter.drawLine(start, end)
+            points = self._scaled_points(rect.adjusted(34, 30, -34, -88))
+            for route_data, route_points in points:
+                if len(route_points) >= 2:
+                    painter.setPen(QPen(QColor("#944717"), 2.2, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap))
+                    for start, end in zip(route_points, route_points[1:]):
+                        painter.drawLine(start, end)
 
-            for point in route_points:
-                self._draw_pin(painter, point)
+                for point in route_points:
+                    self._draw_pin(painter, point)
 
         if self.active_route:
             self._draw_info_card(painter, rect)
@@ -703,6 +714,39 @@ class FootprintMap(QWidget):
         font.setPointSize(11)
         painter.setFont(font)
         painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "还没有发布路线，地图正在等待第一枚焦糖色 Pin。")
+
+    def _load_static_map(self):
+        url = self.static_provider.footprint_url(self.routes, size=(760, 360))
+        if not url:
+            return
+        reply = self._network.get(QNetworkRequest(QUrl(url)))
+        reply.finished.connect(lambda reply=reply: self._static_map_loaded(reply))
+
+    def _static_map_loaded(self, reply):
+        data = reply.readAll()
+        reply.deleteLater()
+        pixmap = QPixmap()
+        if pixmap.loadFromData(data):
+            self.static_pixmap = pixmap
+            self.update()
+
+    def _paint_static_map(self, painter, rect):
+        path = QPainterPath()
+        path.addRoundedRect(rect, 12, 12)
+        painter.setClipPath(path)
+        scaled = self.static_pixmap.scaled(
+            self.size(),
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        painter.drawPixmap(
+            (self.width() - scaled.width()) // 2,
+            (self.height() - scaled.height()) // 2,
+            scaled,
+        )
+        painter.setClipping(False)
+        painter.setPen(QPen(QColor("#D4C5AD"), 1))
+        painter.drawRoundedRect(rect, 12, 12)
 
 
 class TimelineNode(QFrame):

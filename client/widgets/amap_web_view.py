@@ -126,6 +126,9 @@ class AMapWebView(QWidget):
     def reset_view(self):
         self._run_js("resetView")
 
+    def fit_view(self):
+        self._run_js("fitView")
+
     def _can_use_web_map(self):
         return self._web_map_availability()[0]
 

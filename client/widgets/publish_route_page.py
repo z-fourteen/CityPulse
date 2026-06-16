@@ -269,11 +269,13 @@ class PublishMapView(QWidget):
         self.fallback_map.set_pois(source)
         self.web_map.set_points(self.filtered_pois)
         self.web_map.set_selected_points(self.selected_pois)
+        self.web_map.fit_view()
 
     def _show_web_map(self):
         self.layout.setCurrentWidget(self.web_map)
         self.web_map.set_points(self.filtered_pois)
         self.web_map.set_selected_points(self.selected_pois)
+        self.web_map.fit_view()
 
     def _show_fallback_map(self, _message=None):
         self.layout.setCurrentWidget(self.fallback_map)

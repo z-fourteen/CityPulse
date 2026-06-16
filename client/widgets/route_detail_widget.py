@@ -1,7 +1,8 @@
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QPointF, QRectF, Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from PyQt6.QtWidgets import (
     QButtonGroup,
     QDoubleSpinBox,
@@ -18,6 +19,8 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from client.map.static_amap_provider import StaticAMapProvider
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -326,11 +329,16 @@ class MiniRouteMap(QWidget):
         self.setObjectName("routeDetailMiniMap")
         self.pois = []
         self.active_poi_id = None
+        self.static_provider = StaticAMapProvider()
+        self.static_pixmap = QPixmap()
+        self._network = QNetworkAccessManager(self)
         self.setMinimumHeight(300)
 
     def set_route(self, pois):
         self.pois = pois or []
         self.active_poi_id = self.pois[0]["poi_id"] if self.pois else None
+        self.static_pixmap = QPixmap()
+        self._load_static_map()
         self.update()
 
     def focus_poi(self, poi_id):
@@ -341,6 +349,10 @@ class MiniRouteMap(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        if not self.static_pixmap.isNull():
+            self._paint_static_map(painter, rect)
+            return
+
         gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
         gradient.setColorAt(0, QColor("#fff6df"))
         gradient.setColorAt(0.55, QColor("#dbc49a"))
@@ -411,6 +423,39 @@ class MiniRouteMap(QWidget):
             y = rect.bottom() - (lat - min_lat) / lat_span * rect.height()
             points.append((poi, QPointF(x, y)))
         return points
+
+    def _load_static_map(self):
+        url = self.static_provider.route_url(self.pois, size=(520, 360))
+        if not url:
+            return
+        reply = self._network.get(QNetworkRequest(QUrl(url)))
+        reply.finished.connect(lambda reply=reply: self._static_map_loaded(reply))
+
+    def _static_map_loaded(self, reply):
+        data = reply.readAll()
+        reply.deleteLater()
+        pixmap = QPixmap()
+        if pixmap.loadFromData(data):
+            self.static_pixmap = pixmap
+            self.update()
+
+    def _paint_static_map(self, painter, rect):
+        path = QPainterPath()
+        path.addRoundedRect(rect, 8, 8)
+        painter.setClipPath(path)
+        scaled = self.static_pixmap.scaled(
+            self.size(),
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        painter.drawPixmap(
+            (self.width() - scaled.width()) // 2,
+            (self.height() - scaled.height()) // 2,
+            scaled,
+        )
+        painter.setClipping(False)
+        painter.setPen(QPen(QColor(154, 117, 71, 112), 1))
+        painter.drawRoundedRect(rect, 8, 8)
 
 
 class LogbookCard(QFrame):
