@@ -1,10 +1,15 @@
-﻿from citywalk_backend.db.connection import get_cursor
+from citywalk_backend.db.connection import get_cursor
+from citywalk_backend.repositories.stats_repository import StatsRepository
 
 
 class CollectionRepository:
     """Database access methods for collection-related queries."""
 
+    def __init__(self, stats_repository=None):
+        self.stats_repository = stats_repository or StatsRepository()
+
     def list_by_user(self, user_id):
+        stats_table = self.stats_repository.route_stats_table_name()
         sql = """
             SELECT
                 r.`route_id`,
@@ -21,11 +26,11 @@ class CollectionRepository:
             JOIN `Route` r ON uc.`route_id` = r.`route_id`
             JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
             JOIN `City` c ON r.`city_id` = c.`city_id`
-            JOIN `Route_Stats` rs ON r.`route_id` = rs.`route_id`
+            JOIN `{stats_table}` rs ON r.`route_id` = rs.`route_id`
             WHERE uc.`user_id` = %s
               AND r.`status` = 'published'
             ORDER BY uc.`collect_time` DESC
-        """
+        """.format(stats_table=stats_table)
         with get_cursor() as cursor:
             cursor.execute(sql, (user_id,))
             return cursor.fetchall()
@@ -60,4 +65,3 @@ class CollectionRepository:
         with get_cursor(commit=True) as cursor:
             cursor.execute(sql, (user_id, route_id))
             return cursor.rowcount
-

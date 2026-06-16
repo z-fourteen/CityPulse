@@ -1,8 +1,12 @@
 from citywalk_backend.db.connection import get_cursor
+from citywalk_backend.repositories.stats_repository import StatsRepository
 
 
 class RouteRepository:
     """Database access methods for route-related queries."""
+
+    def __init__(self, stats_repository=None):
+        self.stats_repository = stats_repository or StatsRepository()
 
     def _execute_write(self, sql, params, cursor=None):
         if cursor is not None:
@@ -13,6 +17,7 @@ class RouteRepository:
             return managed_cursor.lastrowid or managed_cursor.rowcount
 
     def list_published(self, city_id=None, theme_id=None, sort_by="hot", limit=None, offset=0):
+        stats_table = self.stats_repository.route_stats_table_name()
         order_sql = {
             "hot": "rs.`popularity_score` DESC, r.`create_time` DESC",
             "latest": "r.`create_time` DESC",
@@ -38,7 +43,7 @@ class RouteRepository:
             FROM `Route` r
             JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
             JOIN `City` c ON r.`city_id` = c.`city_id`
-            JOIN `Route_Stats` rs ON r.`route_id` = rs.`route_id`
+            JOIN `{stats_table}` rs ON r.`route_id` = rs.`route_id`
             WHERE r.`status` = 'published'
               AND (%s IS NULL OR r.`city_id` = %s)
               AND (%s IS NULL OR r.`theme_id` = %s)
@@ -90,6 +95,7 @@ class RouteRepository:
             return cursor.fetchall()
 
     def get_detail(self, route_id):
+        stats_table = self.stats_repository.route_stats_table_name()
         sql = """
             SELECT
                 r.`route_id`,
@@ -115,16 +121,17 @@ class RouteRepository:
             LEFT JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
             JOIN `City` c ON r.`city_id` = c.`city_id`
             JOIN `User` u ON r.`creator_id` = u.`user_id`
-            JOIN `Route_Stats` rs ON r.`route_id` = rs.`route_id`
+            JOIN `{stats_table}` rs ON r.`route_id` = rs.`route_id`
             LEFT JOIN `Route_Detail` rd ON r.`route_id` = rd.`route_id`
             WHERE r.`route_id` = %s
               AND r.`status` = 'published'
-        """
+        """.format(stats_table=stats_table)
         with get_cursor() as cursor:
             cursor.execute(sql, (route_id,))
             return cursor.fetchone()
 
     def get_detail_base(self, route_id):
+        stats_table = self.stats_repository.route_stats_table_name()
         sql = """
             SELECT
                 r.`route_id`,
@@ -150,11 +157,11 @@ class RouteRepository:
             LEFT JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
             JOIN `City` c ON r.`city_id` = c.`city_id`
             JOIN `User` u ON r.`creator_id` = u.`user_id`
-            JOIN `Route_Stats` rs ON r.`route_id` = rs.`route_id`
+            JOIN `{stats_table}` rs ON r.`route_id` = rs.`route_id`
             LEFT JOIN `Route_Detail` rd ON r.`route_id` = rd.`route_id`
             WHERE r.`route_id` = %s
               AND r.`status` = 'published'
-        """
+        """.format(stats_table=stats_table)
         with get_cursor() as cursor:
             cursor.execute(sql, (route_id,))
             return cursor.fetchone()
@@ -270,6 +277,7 @@ class RouteRepository:
         return grouped
 
     def list_routes_by_poi(self, poi_id, limit=12):
+        stats_table = self.stats_repository.route_stats_table_name()
         sql = """
             SELECT
                 r.`route_id`,
@@ -284,7 +292,7 @@ class RouteRepository:
             JOIN `Route` r ON rp.`route_id` = r.`route_id`
             JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
             JOIN `City` c ON r.`city_id` = c.`city_id`
-            JOIN `Route_Stats` rs ON r.`route_id` = rs.`route_id`
+            JOIN `{stats_table}` rs ON r.`route_id` = rs.`route_id`
             WHERE rp.`poi_id` = %s
               AND r.`status` = 'published'
             GROUP BY
@@ -298,12 +306,13 @@ class RouteRepository:
                 rs.`popularity_score`
             ORDER BY rs.`popularity_score` DESC, r.`route_id` DESC
             LIMIT %s
-        """
+        """.format(stats_table=stats_table)
         with get_cursor() as cursor:
             cursor.execute(sql, (poi_id, int(limit)))
             return cursor.fetchall()
 
     def list_by_creator(self, creator_id, published_only=False):
+        stats_table = self.stats_repository.route_stats_table_name()
         status_filter = "AND r.`status` = 'published'" if published_only else ""
         sql = f"""
             SELECT
@@ -327,7 +336,7 @@ class RouteRepository:
             FROM `Route` r
             LEFT JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
             JOIN `City` c ON r.`city_id` = c.`city_id`
-            JOIN `Route_Stats` rs ON r.`route_id` = rs.`route_id`
+            JOIN `{stats_table}` rs ON r.`route_id` = rs.`route_id`
             WHERE r.`creator_id` = %s
               {status_filter}
             ORDER BY r.`create_time` DESC, r.`route_id` DESC
