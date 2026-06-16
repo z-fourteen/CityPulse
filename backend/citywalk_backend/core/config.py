@@ -19,4 +19,17 @@ class DatabaseConfig:
     charset: str = os.getenv("DB_CHARSET", "utf8mb4")
 
 
+@dataclass(frozen=True)
+class AMapConfig:
+    web_key: str = os.getenv("AMAP_WEB_KEY", "")
+    security_js_code: str = os.getenv("AMAP_SECURITY_JS_CODE", "")
+    service_host: str = os.getenv("AMAP_SERVICE_HOST", "")
+    map_style: str = os.getenv("AMAP_MAP_STYLE", "amap://styles/normal")
+
+    @property
+    def is_configured(self) -> bool:
+        return bool(self.web_key.strip())
+
+
 db_config = DatabaseConfig()
+amap_config = AMapConfig()
