@@ -64,6 +64,23 @@ def _format_duration(minutes):
     return f"{remaining} min"
 
 
+def _safe_coordinate(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _normalized_poi_with_coordinates(poi):
+    normalized = dict(poi or {})
+    latitude = _safe_coordinate(normalized.get("latitude"))
+    longitude = _safe_coordinate(normalized.get("longitude"))
+    normalized["latitude"] = latitude
+    normalized["longitude"] = longitude
+    normalized["_has_valid_coordinates"] = latitude is not None and longitude is not None
+    return normalized
+
+
 class PublishPaperCanvas(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -97,8 +114,8 @@ class PublishMapCanvas(QWidget):
         self.setMouseTracking(True)
 
     def set_pois(self, pois):
-        self.pois = pois
-        self.filtered_pois = pois
+        self.pois = list(pois or [])
+        self.filtered_pois = list(pois or [])
         self.update()
 
     def filter_pois(self, keyword):
@@ -113,7 +130,7 @@ class PublishMapCanvas(QWidget):
         self.update()
 
     def set_selected_pois(self, pois):
-        self.selected_pois = pois
+        self.selected_pois = list(pois or [])
         self.update()
 
     def mousePressEvent(self, event):
@@ -159,16 +176,15 @@ class PublishMapCanvas(QWidget):
 
     def _draw_pin(self, painter, point, poi, active):
         color = QColor("#944717") if active else QColor("#8A5F35")
-        painter.setBrush(color)
-        painter.setPen(QPen(QColor("#fff8e8"), 1.4))
-        painter.drawEllipse(point, 7 if active else 5.5, 7 if active else 5.5)
+        pin_size = 11 if active else 9
+        self._draw_map_pin(painter, point, color, pin_size, active)
         painter.setPen(QColor("#2f2a24"))
         font = QFont(self.font())
         font.setPointSize(8)
         font.setBold(active)
         painter.setFont(font)
         text = painter.fontMetrics().elidedText(poi.get("poi_name", "POI"), Qt.TextElideMode.ElideRight, 76)
-        painter.drawText(QRectF(point.x() + 8, point.y() - 11, 84, 22), Qt.AlignmentFlag.AlignVCenter, text)
+        painter.drawText(QRectF(point.x() + pin_size, point.y() - 16, 84, 22), Qt.AlignmentFlag.AlignVCenter, text)
 
     def _draw_legend(self, painter, rect):
         card = QRectF(rect.left() + 18, rect.top() + 18, 270, 58)
@@ -195,26 +211,69 @@ class PublishMapCanvas(QWidget):
             if distance < nearest_distance:
                 nearest = poi
                 nearest_distance = distance
-        return nearest if nearest_distance <= 26 else None
+        return nearest if nearest_distance <= 18 else None
 
     def _points_for(self, pois):
         if not pois:
             return []
         rect = QRectF(self.rect()).adjusted(56, 94, -120, -54)
-        lats = [float(poi["latitude"]) for poi in pois]
-        lngs = [float(poi["longitude"]) for poi in pois]
+        valid_pois = [
+            poi for poi in pois
+            if poi.get("_has_valid_coordinates")
+            and poi.get("latitude") is not None
+            and poi.get("longitude") is not None
+        ]
+        if not valid_pois:
+            return []
+        lats = [poi["latitude"] for poi in valid_pois]
+        lngs = [poi["longitude"] for poi in valid_pois]
         min_lat, max_lat = min(lats), max(lats)
         min_lng, max_lng = min(lngs), max(lngs)
         lat_span = max(max_lat - min_lat, 0.0001)
         lng_span = max(max_lng - min_lng, 0.0001)
-        points = []
-        for poi in pois:
-            lat = float(poi["latitude"])
-            lng = float(poi["longitude"])
+        grouped = {}
+        for poi in valid_pois:
+            lat = poi["latitude"]
+            lng = poi["longitude"]
             x = rect.left() + (lng - min_lng) / lng_span * rect.width()
             y = rect.bottom() - (lat - min_lat) / lat_span * rect.height()
-            points.append((poi, QPointF(x, y)))
+            grouped.setdefault((round(lat, 6), round(lng, 6)), []).append((poi, QPointF(x, y)))
+        points = []
+        for items in grouped.values():
+            count = len(items)
+            for index, (poi, base_point) in enumerate(items):
+                if count == 1:
+                    points.append((poi, base_point))
+                    continue
+                angle = (2 * math.pi * index) / count
+                radius = 8 + min(12, 2.4 * count)
+                offset = QPointF(math.cos(angle) * radius, math.sin(angle) * radius)
+                points.append((poi, base_point + offset))
         return points
+
+    def _draw_map_pin(self, painter, point, color, pin_size, active):
+        path = self._pin_path(point, pin_size)
+        fill = QColor(color)
+        fill.setAlpha(230 if active else 196)
+        painter.setPen(QPen(QColor("#fff8e8"), 1.1 if active else 0.9))
+        painter.setBrush(fill)
+        painter.drawPath(path)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#fff8ea"))
+        painter.drawEllipse(QPointF(point.x(), point.y() - pin_size * 0.3), max(1.4, pin_size * 0.18), max(1.4, pin_size * 0.18))
+
+    def _pin_path(self, point, pin_size):
+        width = pin_size * 0.72
+        height = pin_size * 1.36
+        tip_y = point.y() + height * 0.32
+        top_y = point.y() - height * 0.58
+        left_x = point.x() - width * 0.54
+        right_x = point.x() + width * 0.54
+        control_y = point.y() + height * 0.1
+        path = QPainterPath(QPointF(point.x(), tip_y))
+        path.cubicTo(QPointF(left_x, control_y), QPointF(left_x, top_y), QPointF(point.x(), top_y))
+        path.cubicTo(QPointF(right_x, top_y), QPointF(right_x, control_y), QPointF(point.x(), tip_y))
+        return path
 
 
 class PublishMapView(QWidget):
@@ -263,7 +322,7 @@ class PublishMapView(QWidget):
 
     def set_selected_pois(self, pois):
         self.selected_pois = [self._normalize_poi(poi, selected=True, index=index) for index, poi in enumerate(pois or [])]
-        self.fallback_map.set_selected_pois(list(pois or []))
+        self.fallback_map.set_selected_pois(self.selected_pois)
         self.web_map.set_selected_points(self.selected_pois)
 
     def _apply_filter(self):
@@ -280,7 +339,7 @@ class PublishMapView(QWidget):
                 ).lower()
             ]
         self.filtered_pois = [self._normalize_poi(poi) for poi in source]
-        self.fallback_map.set_pois(source)
+        self.fallback_map.set_pois(self.filtered_pois)
         self.web_map.set_points(self.filtered_pois)
         self.web_map.set_selected_points(self.selected_pois)
         self.web_map.fit_view()
@@ -295,7 +354,7 @@ class PublishMapView(QWidget):
         self.layout.setCurrentWidget(self.fallback_map)
 
     def _normalize_poi(self, poi, selected=False, index=None):
-        normalized = dict(poi)
+        normalized = _normalized_poi_with_coordinates(poi)
         normalized["marker_key"] = self._poi_key(normalized)
         normalized["marker_type"] = "footstep" if selected else "pulse"
         normalized["marker_size"] = 30 if selected else 22
@@ -559,7 +618,7 @@ class RoutePreviewDialog(QDialog):
 class PublishRoutePage(PublishPaperCanvas):
     route_submitted = pyqtSignal(int)
 
-    def __init__(self, current_user, parent=None):
+    def __init__(self, current_user, parent=None, auto_load=True):
         super().__init__(parent)
         self.current_user = current_user
         self.city_service = CityService()
@@ -575,8 +634,10 @@ class PublishRoutePage(PublishPaperCanvas):
         self.cover_file = None
         self.selected_theme_id = None
         self.using_custom_theme = False
+        self._loaded = False
         self._build_ui()
-        self.refresh()
+        if auto_load:
+            self.ensure_loaded()
 
     def _build_ui(self):
         self.map_canvas = PublishMapView()
@@ -744,6 +805,12 @@ class PublishRoutePage(PublishPaperCanvas):
             self.pois = []
         self.map_canvas.set_pois(self.pois)
         self.map_canvas.set_city_context(self._selected_city_name())
+        self._loaded = True
+
+    def ensure_loaded(self, force=False):
+        if self._loaded and not force:
+            return
+        self.refresh()
 
     def _load_cities(self):
         if self.cities:

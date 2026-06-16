@@ -105,8 +105,8 @@ class ExploreMapView(QWidget):
 
     def _marker_size(self, heat, route_count):
         if self._heat_mode == "hidden":
-            return 24 + max(0, min(4, 5 - route_count)) * 2
-        return 22 + min(18, max(0, heat) // 8)
+            return 10 + max(0, min(3, 4 - route_count))
+        return 9 + min(5, max(0, heat) // 20)
 
     def _marker_level(self, heat):
         if heat >= 78:
