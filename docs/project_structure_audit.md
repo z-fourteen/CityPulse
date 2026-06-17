@@ -184,15 +184,12 @@ CityPulse/
 │     ├─ home_page.py                             # 首页
 │     ├─ login_window.py                          # 登录/注册窗口
 │     ├─ main_window.py                           # 主窗口
-│     ├─ map_placeholder_widget.py                # 地图占位组件
 │     ├─ menu_utils.py                            # 菜单辅助
 │     ├─ profile_page.py                          # 个人页
 │     ├─ publish_route_page.py                    # 路线发布页
 │     ├─ register_dialog.py                       # 注册弹窗
 │     ├─ rounded_image_widget.py                  # 圆角图片组件
 │     ├─ route_detail_widget.py                   # 路线详情组件
-│     ├─ route_list_widget.py                     # 路线列表组件
-│     ├─ stats_widget.py                          # 统计组件
 │     └─ themed_message_box.py                    # 自定义消息框
 │
 ├─ database/                                      # 数据库结构与迁移

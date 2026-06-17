@@ -4,7 +4,7 @@
 
 CityPulse 是一个面向城市文化探索的 PyQt6 桌面客户端。它不是传统旅游软件，也不是数据库后台管理系统，而是围绕 City Walk 路线、文化 POI、收藏与评价构建的城市漫游工具。用户打开软件时，应感受到的是一本可以继续书写的电子城市手账，而不是一组表格和管理入口。
 
-现有实验手册和数据库设计已经明确：系统以路线为核心，路线通过 `Route_POI.sequence_order` 形成有序 POI 序列，并通过 `Route_Stats`、`POI_Stats` 等视图展示热度、评分和收藏数据。当前客户端已经具备 `LoginWindow`、`MainWindow`、`RouteListWidget`、`RouteDetailWidget`、`CollectionWidget` 等基础模块，后端服务包括 `RouteService`、`POIService`、`CollectionService`、`ReviewService`、`AuthService`。
+现有实验手册和数据库设计已经明确：系统以路线为核心，路线通过 `Route_POI.sequence_order` 形成有序 POI 序列，并通过 `Route_Stats`、`POI_Stats` 等视图展示热度、评分和收藏数据。当前客户端已经具备 `LoginWindow`、`MainWindow`、`ExplorePage`、`RouteDetailWidget`、`CollectionWidget` 等基础模块，后端服务包括 `RouteService`、`POIService`、`CollectionService`、`ReviewService`、`AuthService`。
 
 因此主界面不应重新设计成多个割裂窗口，而应在现有 `QMainWindow + QStackedWidget` 基础上继续演进。整体结构保留单窗口体验，通过少量核心导航组织用户动线，让用户始终知道自己在哪里、下一步可以做什么。
 
@@ -528,7 +528,7 @@ AuditPage.route_approved(route_id)
 建议按以下顺序演进，避免一次性重写过大：
 
 1. 调整 `MainWindow` 导航为“首页 / 探索 / 我的”，管理员额外显示“审核”。
-2. 将现有 `RouteListWidget` 改名或包装为 `ExplorePage`。
+2. 保持 `ExplorePage` 作为探索页主组件，避免再保留未接线的旧列表页组件。
 3. 新增 `HomePage`，先复用 `RouteService.list_routes()` 展示热门路线。
 4. 新增 `ProfilePage`，把现有 `CollectionWidget` 收进去。
 5. 在 `ProfilePage` 中新增“我的足迹”分区，先为 editor/admin 显示创建路线入口。

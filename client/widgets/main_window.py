@@ -28,7 +28,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("CityPulse Client")
         self.setMinimumSize(960, 620)
         self.home_page = None
-        self.route_list_widget = None
+        self.explore_page = None
         self.publish_route_page = None
         self.profile_page = None
         self.audit_page = None
@@ -126,14 +126,14 @@ class MainWindow(QMainWindow):
 
     def open_explore(self):
         self._ensure_explore_page()
-        self.route_list_widget.map.ensure_web_map_loaded()
-        self.route_list_widget.show_map()
+        self.explore_page.map.ensure_web_map_loaded()
+        self.explore_page.show_map()
         self.switch_page(self.explore_index)
 
     def open_route(self, route_id, return_target="home"):
         self._ensure_explore_page()
         self.switch_page(self.explore_index)
-        self.route_list_widget.open_route(route_id, return_target=return_target)
+        self.explore_page.open_route(route_id, return_target=return_target)
 
     def _route_submitted(self, route_id):
         self._ensure_profile_page()
@@ -178,15 +178,15 @@ class MainWindow(QMainWindow):
             self.home_page.ensure_loaded()
 
     def _ensure_explore_page(self):
-        if self.route_list_widget is not None:
-            self.route_list_widget.ensure_loaded()
+        if self.explore_page is not None:
+            self.explore_page.ensure_loaded()
             return
-        self.route_list_widget = ExplorePage(self.current_user, auto_load=False)
-        self.route_list_widget.home_requested.connect(
+        self.explore_page = ExplorePage(self.current_user, auto_load=False)
+        self.explore_page.home_requested.connect(
             lambda: self.switch_page(self.home_index)
         )
-        self._replace_page(self.explore_index, self.route_list_widget)
-        self.route_list_widget.ensure_loaded()
+        self._replace_page(self.explore_index, self.explore_page)
+        self.explore_page.ensure_loaded()
 
     def _ensure_publish_page(self):
         if self.publish_route_page is not None:
@@ -198,8 +198,8 @@ class MainWindow(QMainWindow):
         self.publish_route_page.ensure_loaded()
 
     def _activate_current_page(self, index):
-        if index == self.explore_index and self.route_list_widget is not None:
-            self.route_list_widget.map.ensure_web_map_loaded()
+        if index == self.explore_index and self.explore_page is not None:
+            self.explore_page.map.ensure_web_map_loaded()
         elif index == self.publish_index and self.publish_route_page is not None:
             self.publish_route_page.activate_map()
 
