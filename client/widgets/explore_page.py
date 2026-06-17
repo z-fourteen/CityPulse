@@ -608,7 +608,7 @@ class ExplorePage(QWidget):
             if self.current_route_id == route_id:
                 self.detail.set_reviews(reviews)
         except Exception as exc:
-            QMessageBox.critical(self, "璇勮鍔犺浇澶辫触", str(exc))
+            QMessageBox.critical(self, "评论加载失败", str(exc))
 
     def _toggle_favorite(self):
         if self.current_route_id is None:

@@ -1066,7 +1066,7 @@ class HomePage(PaperCanvas):
         self.create_prompt.raise_()
 
     def refresh(self):
-        self.loading_label.setText("姝ｅ湪鍑嗗棣栭〉鍐呭...")
+        self.loading_label.setText("正在准备首页内容...")
         self.loading_label.show()
         try:
             data = unwrap_data(
@@ -1163,7 +1163,7 @@ class HomePage(PaperCanvas):
             return
 
         self._is_loading_more = True
-        self.loading_label.setText("姝ｅ湪鍔犺浇鏇村璺嚎...")
+        self.loading_label.setText("正在加载更多路线...")
         self.loading_label.show()
         try:
             data = unwrap_data(
@@ -1182,7 +1182,7 @@ class HomePage(PaperCanvas):
                 data.get("route_poi_summaries") or {},
             )
         except Exception as exc:
-            QMessageBox.warning(self, "鏇村璺嚎鍔犺浇澶辫触", str(exc))
+            QMessageBox.warning(self, "更多路线加载失败", str(exc))
         finally:
             self._is_loading_more = False
             self.route_list.mark_load_more_complete()
