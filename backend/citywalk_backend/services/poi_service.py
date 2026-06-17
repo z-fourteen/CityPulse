@@ -9,8 +9,13 @@ class POIService:
     def __init__(self, poi_repository=None):
         self.poi_repository = poi_repository or POIRepository()
 
-    def search_pois(self, city_id=None, category_id=None, keyword=None):
-        return self.poi_repository.search(city_id=city_id, category_id=category_id, keyword=keyword)
+    def search_pois(self, city_id=None, category_id=None, keyword=None, limit=None):
+        return self.poi_repository.search(
+            city_id=city_id,
+            category_id=category_id,
+            keyword=keyword,
+            limit=limit,
+        )
 
     def list_pois_by_category(self, category_id):
         if category_id is None:

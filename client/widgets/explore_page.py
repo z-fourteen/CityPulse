@@ -436,6 +436,7 @@ class ExplorePage(QWidget):
 
     def show_map(self):
         self.return_target = "map"
+        self.map.ensure_web_map_loaded()
         self.pages.setCurrentWidget(self.stage)
 
     def _return_from_detail(self):
@@ -534,8 +535,8 @@ class ExplorePage(QWidget):
             points = sorted(points, key=lambda item: item.get("score", 0), reverse=True)
 
         self.filtered_points = points
-        self.map.set_points(points)
         self.map.set_heat_mode(self.heat_mode)
+        self.map.set_points(points)
 
     def _set_mood(self, mood):
         self.current_mood = mood
@@ -550,6 +551,7 @@ class ExplorePage(QWidget):
         self._apply_filters()
 
     def _select_point(self, point):
+        self.map.ensure_web_map_loaded()
         if point.get("related_routes") is None:
             try:
                 point["related_routes"] = self.route_service.list_routes_by_poi(

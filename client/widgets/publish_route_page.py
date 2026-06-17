@@ -3,7 +3,7 @@ import shutil
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import (
     QButtonGroup,
@@ -40,6 +40,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 COVER_DIR = PROJECT_ROOT / "image" / "routes"
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 WALKING_MINUTES_PER_KM = 25
+PUBLISH_POI_BOOTSTRAP_LIMIT = 160
+PUBLISH_POI_SEARCH_LIMIT = 60
 
 
 def _haversine_km(a, b):
@@ -175,16 +177,16 @@ class PublishMapCanvas(QWidget):
         self._draw_legend(painter, rect)
 
     def _draw_pin(self, painter, point, poi, active):
-        color = QColor("#944717") if active else QColor("#8A5F35")
-        pin_size = 11 if active else 9
-        self._draw_map_pin(painter, point, color, pin_size, active)
+        color = QColor("#6f877a") if active else QColor("#b5c4bc")
+        pin_size = 6.2 if active else 5.2
+        self._draw_map_dot(painter, point, color, pin_size, active)
         painter.setPen(QColor("#2f2a24"))
         font = QFont(self.font())
         font.setPointSize(8)
         font.setBold(active)
         painter.setFont(font)
         text = painter.fontMetrics().elidedText(poi.get("poi_name", "POI"), Qt.TextElideMode.ElideRight, 76)
-        painter.drawText(QRectF(point.x() + pin_size, point.y() - 16, 84, 22), Qt.AlignmentFlag.AlignVCenter, text)
+        painter.drawText(QRectF(point.x() + pin_size + 4, point.y() - 16, 84, 22), Qt.AlignmentFlag.AlignVCenter, text)
 
     def _draw_legend(self, painter, rect):
         card = QRectF(rect.left() + 18, rect.top() + 18, 270, 58)
@@ -251,29 +253,16 @@ class PublishMapCanvas(QWidget):
                 points.append((poi, base_point + offset))
         return points
 
-    def _draw_map_pin(self, painter, point, color, pin_size, active):
-        path = self._pin_path(point, pin_size)
+    def _draw_map_dot(self, painter, point, color, pin_size, active):
         fill = QColor(color)
-        fill.setAlpha(230 if active else 196)
-        painter.setPen(QPen(QColor("#fff8e8"), 1.1 if active else 0.9))
+        fill.setAlpha(232 if active else 205)
+        painter.setPen(QPen(QColor("#f2f7f3"), 1.0 if active else 0.9))
         painter.setBrush(fill)
-        painter.drawPath(path)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#fff8ea"))
-        painter.drawEllipse(QPointF(point.x(), point.y() - pin_size * 0.3), max(1.4, pin_size * 0.18), max(1.4, pin_size * 0.18))
-
-    def _pin_path(self, point, pin_size):
-        width = pin_size * 0.72
-        height = pin_size * 1.36
-        tip_y = point.y() + height * 0.32
-        top_y = point.y() - height * 0.58
-        left_x = point.x() - width * 0.54
-        right_x = point.x() + width * 0.54
-        control_y = point.y() + height * 0.1
-        path = QPainterPath(QPointF(point.x(), tip_y))
-        path.cubicTo(QPointF(left_x, control_y), QPointF(left_x, top_y), QPointF(point.x(), top_y))
-        path.cubicTo(QPointF(right_x, top_y), QPointF(right_x, control_y), QPointF(point.x(), tip_y))
-        return path
+        painter.drawEllipse(point, pin_size, pin_size)
+        if active:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(214, 224, 218, 210), 1.5))
+            painter.drawEllipse(point, pin_size + 2.4, pin_size + 2.4)
 
 
 class PublishMapView(QWidget):
@@ -303,6 +292,9 @@ class PublishMapView(QWidget):
         self.web_map.map_failed.connect(self._show_fallback_map)
         if not self.web_map.is_available:
             self._show_fallback_map()
+
+    def ensure_web_map_loaded(self):
+        self.web_map.ensure_loaded()
 
     def set_pois(self, pois):
         self.pois = list(pois or [])
@@ -342,13 +334,9 @@ class PublishMapView(QWidget):
         self.fallback_map.set_pois(self.filtered_pois)
         self.web_map.set_points(self.filtered_pois)
         self.web_map.set_selected_points(self.selected_pois)
-        self.web_map.fit_view()
 
     def _show_web_map(self):
         self.layout.setCurrentWidget(self.web_map)
-        self.web_map.set_points(self.filtered_pois)
-        self.web_map.set_selected_points(self.selected_pois)
-        self.web_map.fit_view()
 
     def _show_fallback_map(self, _message=None):
         self.layout.setCurrentWidget(self.fallback_map)
@@ -635,6 +623,10 @@ class PublishRoutePage(PublishPaperCanvas):
         self.selected_theme_id = None
         self.using_custom_theme = False
         self._loaded = False
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(280)
+        self._search_timer.timeout.connect(self._run_poi_search)
         self._build_ui()
         if auto_load:
             self.ensure_loaded()
@@ -646,7 +638,7 @@ class PublishRoutePage(PublishPaperCanvas):
         map_search = QLineEdit()
         map_search.setObjectName("publishSearchInput")
         map_search.setPlaceholderText("搜索地图 POI，或直接点击标记点添加到路线...")
-        map_search.textChanged.connect(self.map_canvas.filter_pois)
+        map_search.textChanged.connect(self._queue_poi_search)
         self.map_search_input = map_search
 
         left = QFrame()
@@ -799,7 +791,7 @@ class PublishRoutePage(PublishPaperCanvas):
         self._load_cities()
         self._load_themes()
         try:
-            self.pois = list(self.poi_service.search_pois(city_id=self._selected_city_id()) or [])
+            self._reload_city_pois(keyword="")
         except Exception as exc:
             QMessageBox.warning(self, "POI 加载失败", str(exc))
             self.pois = []
@@ -869,7 +861,7 @@ class PublishRoutePage(PublishPaperCanvas):
 
     def _city_changed(self):
         try:
-            self.pois = list(self.poi_service.search_pois(city_id=self._selected_city_id()) or [])
+            self._reload_city_pois(keyword=self.map_search_input.text().strip())
         except Exception as exc:
             QMessageBox.warning(self, "POI 加载失败", str(exc))
             self.pois = []
@@ -878,6 +870,30 @@ class PublishRoutePage(PublishPaperCanvas):
         self.map_canvas.set_city_context(self._selected_city_name())
         self.map_canvas.set_pois(self.pois)
         self._sync_nodes()
+
+    def activate_map(self):
+        self.map_canvas.ensure_web_map_loaded()
+
+    def _queue_poi_search(self, keyword):
+        self.map_canvas.filter_pois(keyword)
+        self._search_timer.start()
+
+    def _run_poi_search(self):
+        self._reload_city_pois(keyword=self.map_search_input.text().strip())
+        self.map_canvas.set_pois(self.pois)
+        self._sync_nodes()
+
+    def _reload_city_pois(self, keyword=""):
+        city_id = self._selected_city_id()
+        cleaned_keyword = (keyword or "").strip()
+        limit = PUBLISH_POI_SEARCH_LIMIT if cleaned_keyword else PUBLISH_POI_BOOTSTRAP_LIMIT
+        self.pois = list(
+            self.poi_service.search_pois(
+                city_id=city_id,
+                keyword=cleaned_keyword or None,
+                limit=limit,
+            ) or []
+        )
 
     def _load_themes(self):
         try:

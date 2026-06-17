@@ -88,6 +88,17 @@ class RouteService:
             "reviews": self.review_repository.list_by_route(route_id, limit=20, offset=0),
         }
 
+    def get_route_detail_for_admin(self, admin_user, route_id):
+        self._require_role(admin_user, "admin")
+        route = self.route_repository.get_detail_for_admin(route_id)
+        if not route:
+            raise ValueError("Route not found.")
+        return {
+            "route": route,
+            "pois": self.route_repository.list_route_pois(route_id),
+            "reviews": [],
+        }
+
     def create_route(self, user, route_data, poi_items):
         self._require_login(user)
         self._validate_poi_items(poi_items)

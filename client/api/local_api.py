@@ -69,11 +69,19 @@ class LocalApiClient:
 
         def action():
             user_id = query.get("user_id")
-            routes = self.route_service.list_routes_light(
-                sort_by=query.get("sort_by", "updated"),
-                limit=query.get("limit"),
-                offset=query.get("offset", 0),
-            )
+            sort_by = query.get("sort_by", "updated")
+            if sort_by == "hot":
+                routes = self.route_service.list_routes(
+                    sort_by=sort_by,
+                    limit=query.get("limit"),
+                    offset=query.get("offset", 0),
+                )
+            else:
+                routes = self.route_service.list_routes_light(
+                    sort_by=sort_by,
+                    limit=query.get("limit"),
+                    offset=query.get("offset", 0),
+                )
             route_ids = [route["route_id"] for route in routes]
             return {
                 "routes": routes,

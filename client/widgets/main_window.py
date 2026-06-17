@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 )
 
 from client.style_loader import load_styles
+from client.widgets.amap_web_view import warm_up_web_engine
 from client.widgets.audit_page import AuditPage
 from client.widgets.explore_page import ExplorePage
 from client.widgets.home_page import HomePage
@@ -79,6 +80,7 @@ class MainWindow(QMainWindow):
     def _bootstrap_initial_pages(self):
         self._ensure_home_page(load=False)
         self.stack.setCurrentIndex(self.home_index)
+        QTimer.singleShot(0, lambda: warm_up_web_engine(self))
         QTimer.singleShot(0, self._load_visible_home_page)
 
     def _bind_shortcuts(self):
@@ -111,6 +113,7 @@ class MainWindow(QMainWindow):
     def switch_page(self, index):
         self._ensure_page(index)
         self.stack.setCurrentIndex(index)
+        self._activate_current_page(index)
         page_names = {
             self.home_index: "首页",
             self.explore_index: "探索地点",
@@ -123,6 +126,7 @@ class MainWindow(QMainWindow):
 
     def open_explore(self):
         self._ensure_explore_page()
+        self.route_list_widget.map.ensure_web_map_loaded()
         self.route_list_widget.show_map()
         self.switch_page(self.explore_index)
 
@@ -192,6 +196,12 @@ class MainWindow(QMainWindow):
         self.publish_route_page.route_submitted.connect(self._route_submitted)
         self._replace_page(self.publish_index, self.publish_route_page)
         self.publish_route_page.ensure_loaded()
+
+    def _activate_current_page(self, index):
+        if index == self.explore_index and self.route_list_widget is not None:
+            self.route_list_widget.map.ensure_web_map_loaded()
+        elif index == self.publish_index and self.publish_route_page is not None:
+            self.publish_route_page.activate_map()
 
     def _ensure_profile_page(self):
         if self.profile_page is not None:

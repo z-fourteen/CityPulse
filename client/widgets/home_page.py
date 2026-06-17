@@ -41,10 +41,11 @@ from client.widgets.menu_utils import polish_menu_popup
 from client.widgets.themed_message_box import ThemedMessageBox as QMessageBox
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-ROUTE_CARD_ESTIMATED_HEIGHT = 448
+ROUTE_CARD_ESTIMATED_HEIGHT = 484
 ROUTE_CARD_OVERSCAN = 3
-ROUTE_COVER_TARGET_HEIGHT = 248
+ROUTE_COVER_TARGET_HEIGHT = 264
 ROUTE_COVER_TARGET_WIDTH = 640
+ROUTE_CARD_MAX_WIDTH = 760
 
 
 def _asset_path(raw_path):
@@ -53,6 +54,18 @@ def _asset_path(raw_path):
     cleaned = str(raw_path).replace("\\", "/").lstrip("/")
     candidate = PROJECT_ROOT / cleaned
     return candidate if candidate.exists() else None
+
+
+def _apply_route_tag_style(label, tag_text):
+    variant = "featured" if tag_text == "本周主推" else "default"
+    if label.property("variant") == variant:
+        return
+    label.setProperty("variant", variant)
+    style = label.style()
+    if style is not None:
+        style.unpolish(label)
+        style.polish(label)
+    label.update()
 
 
 class PaperCanvas(QWidget):
@@ -308,6 +321,7 @@ class SearchPanel(QFrame):
         search_layout.addWidget(self.search_input)
 
         chip_row = QWidget()
+        chip_row.setObjectName("homeChipRow")
         self.chip_layout = QHBoxLayout(chip_row)
         self.chip_layout.setContentsMargins(0, 0, 0, 0)
         self.chip_layout.setSpacing(10)
@@ -382,7 +396,6 @@ class RouteCover(QWidget):
         self.pixmap = QPixmap()
         self._scaled_pixmap = None
         self._scaled_key = None
-        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self.setMinimumHeight(ROUTE_COVER_TARGET_HEIGHT)
         self.setMaximumHeight(ROUTE_COVER_TARGET_HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -455,8 +468,12 @@ class RouteCover(QWidget):
         size_key = (self.width(), self.height())
         if self._scaled_pixmap is None or self._scaled_key != size_key:
             self._scaled_key = size_key
+            target_size = QSize(
+                max(1, self.width()),
+                max(1, self.height()),
+            )
             self._scaled_pixmap = self.pixmap.scaled(
-                self.size(),
+                target_size,
                 Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                 Qt.TransformationMode.SmoothTransformation,
             )
@@ -549,6 +566,7 @@ class RouteCard(QFrame):
         tag_label.setObjectName("homeRouteTag")
         tag_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         tag_label.setFixedHeight(28)
+        _apply_route_tag_style(tag_label, tag)
 
         cover_shell = QFrame()
         cover_shell.setObjectName("homeCoverShell")
@@ -670,7 +688,7 @@ class VirtualRouteCard(QFrame):
         self.title_label = QLabel("")
         self.title_label.setObjectName("homeRouteTitle")
         self.title_label.setWordWrap(True)
-        self.title_label.setMaximumHeight(62)
+        self.title_label.setMaximumHeight(70)
 
         self.meta_label = QLabel("")
         self.meta_label.setObjectName("homeRouteMeta")
@@ -683,8 +701,8 @@ class VirtualRouteCard(QFrame):
         self.detail_button.clicked.connect(self._emit_click)
 
         body = QVBoxLayout()
-        body.setContentsMargins(20, 18, 20, 20)
-        body.setSpacing(12)
+        body.setContentsMargins(24, 20, 24, 22)
+        body.setSpacing(14)
         body.addWidget(self.title_label)
         body.addWidget(self.meta_label)
         body.addWidget(self.flow)
@@ -692,7 +710,7 @@ class VirtualRouteCard(QFrame):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        layout.setSpacing(10)
         layout.addWidget(self.cover_shell)
         layout.addLayout(body)
 
@@ -706,6 +724,8 @@ class VirtualRouteCard(QFrame):
         self.route_id = self.route.get("route_id")
         self.cover.set_route(self.route)
         self.tag_label.setText(tag)
+        _apply_route_tag_style(self.tag_label, tag)
+        self._update_tag_label_geometry()
         self.title_label.setText(self.route.get("route_name") or "")
         distance = self._format_distance(self.route.get("total_distance"))
         duration = self._format_duration(self.route.get("estimated_duration"))
@@ -735,9 +755,17 @@ class VirtualRouteCard(QFrame):
         self.animation.start()
         super().leaveEvent(event)
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._update_tag_label_geometry()
+
     def _emit_click(self):
         if self.route_id is not None:
             self.clicked.emit(self.route_id)
+
+    def _update_tag_label_geometry(self):
+        self.tag_label.adjustSize()
+        self.tag_label.move(14, 12)
 
     def _format_distance(self, value):
         try:
@@ -770,8 +798,9 @@ class VirtualRouteList(QWidget):
         self._scroll_value = 0
         self._viewport_height = 0
         self._card_height = ROUTE_CARD_ESTIMATED_HEIGHT
-        self._vertical_gap = 18
-        self._horizontal_margin = 0
+        self._vertical_gap = 24
+        self._horizontal_margin = 14
+        self._card_max_width = ROUTE_CARD_MAX_WIDTH
         self._pending_load_more = False
         self.setMinimumHeight(0)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -814,7 +843,11 @@ class VirtualRouteList(QWidget):
             if index not in active_indexes:
                 self._recycle_card(index)
 
-        available_width = max(320, self.width() - self._horizontal_margin * 2)
+        available_width = min(
+            self._card_max_width,
+            max(320, self.width() - self._horizontal_margin * 2),
+        )
+        card_x = max(0, (self.width() - available_width) // 2)
         for index in range(start_index, end_index):
             card = self._visible_cards.get(index)
             if card is None:
@@ -827,7 +860,7 @@ class VirtualRouteList(QWidget):
                 self._nodes_provider(route),
             )
             card.setGeometry(
-                self._horizontal_margin,
+                card_x,
                 index * stride,
                 available_width,
                 self._card_height,
@@ -928,8 +961,7 @@ class HomePage(PaperCanvas):
         self.hot_sort_button = QPushButton("按热度")
         self.hot_sort_button.setObjectName("homeSortButton")
         self.hot_sort_button.setCheckable(True)
-        self.hot_sort_button.setEnabled(False)
-        self.hot_sort_button.setToolTip("热门排序暂未启用，避免首屏卡顿。")
+        self.hot_sort_button.clicked.connect(lambda: self._set_sort("hot"))
         self.time_sort_button = QPushButton("按时间")
         self.time_sort_button.setObjectName("homeSortButton")
         self.time_sort_button.setCheckable(True)
@@ -964,6 +996,7 @@ class HomePage(PaperCanvas):
         self.loading_label.setWordWrap(True)
 
         content = QWidget()
+        content.setObjectName("homeContent")
         content_layout = QVBoxLayout(content)
         content_layout.setContentsMargins(34, 28, 34, 34)
         content_layout.setSpacing(18)
@@ -1094,7 +1127,7 @@ class HomePage(PaperCanvas):
     def _sync_sort_buttons(self):
         if not hasattr(self, "hot_sort_button"):
             return
-        self.hot_sort_button.setChecked(False)
+        self.hot_sort_button.setChecked(self.sort_by == "hot")
         self.time_sort_button.setChecked(self.sort_by == "updated")
 
     def _set_search_text(self, text):

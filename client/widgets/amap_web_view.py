@@ -3,7 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from PyQt6.QtCore import QObject, QUrl, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtSignal, pyqtSlot
 from PyQt6.QtWidgets import QLabel, QStackedLayout, QWidget
 
 from citywalk_backend.core.config import amap_config
@@ -21,6 +21,8 @@ except ImportError:
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 AMAP_HTML = PROJECT_ROOT / "client" / "resources" / "map" / "amap_map.html"
+_AMAP_HTML_TEMPLATE = None
+_WEB_ENGINE_WARMUP_VIEW = None
 
 
 def _json_default(value):
@@ -29,6 +31,26 @@ def _json_default(value):
     if isinstance(value, (date, datetime)):
         return value.isoformat()
     return str(value)
+
+
+def _load_amap_html_template():
+    global _AMAP_HTML_TEMPLATE
+    if _AMAP_HTML_TEMPLATE is None:
+        _AMAP_HTML_TEMPLATE = AMAP_HTML.read_text(encoding="utf-8")
+    return _AMAP_HTML_TEMPLATE
+
+
+def warm_up_web_engine(parent=None):
+    global _WEB_ENGINE_WARMUP_VIEW
+    if QWebEngineView is None or _WEB_ENGINE_WARMUP_VIEW is not None:
+        return _WEB_ENGINE_WARMUP_VIEW is not None
+
+    view = QWebEngineView(parent)
+    view.resize(1, 1)
+    view.hide()
+    view.setHtml("<!doctype html><html><body></body></html>")
+    _WEB_ENGINE_WARMUP_VIEW = view
+    return True
 
 
 class AMapBridge(QObject):
@@ -67,15 +89,17 @@ class AMapWebView(QWidget):
     map_ready = pyqtSignal()
     map_failed = pyqtSignal(str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, lazy_load=True):
         super().__init__(parent)
         self._pending_points = []
         self._pending_route_points = []
         self._pending_selected_points = []
+        self._pending_selected_marker = None
         self._pending_heat_mode = "hot"
         self._pending_search_keyword = ""
         self._pending_search_city = ""
         self._is_web_ready = False
+        self._is_initialized = False
         self.is_available = False
         self.last_error = ""
 
@@ -98,7 +122,10 @@ class AMapWebView(QWidget):
         self.fallback_label.setText(self._fallback_text(self.last_error))
         if can_use:
             self.is_available = True
-            self._build_web_view()
+            if lazy_load:
+                QTimer.singleShot(0, self.ensure_loaded)
+            else:
+                self.ensure_loaded()
 
     def set_points(self, points):
         self._pending_points = list(points or [])
@@ -122,6 +149,7 @@ class AMapWebView(QWidget):
         self._run_js("setHeatMode", self._pending_heat_mode)
 
     def select_poi(self, poi_id):
+        self._pending_selected_marker = poi_id
         self._run_js("selectPoi", poi_id)
 
     def zoom_in(self):
@@ -135,6 +163,15 @@ class AMapWebView(QWidget):
 
     def fit_view(self):
         self._run_js("fitView")
+
+    def ensure_loaded(self):
+        if not self.is_available or self._is_initialized:
+            return
+        self._is_initialized = True
+        self._build_web_view()
+
+    def is_loaded(self):
+        return self._is_initialized
 
     def _can_use_web_map(self):
         return self._web_map_availability()[0]
@@ -181,7 +218,7 @@ class AMapWebView(QWidget):
         self._load_html()
 
     def _load_html(self):
-        html = AMAP_HTML.read_text(encoding="utf-8")
+        html = _load_amap_html_template()
         html = html.replace(
             "__CITYPULSE_AMAP_SETTINGS__",
             json.dumps(
@@ -204,11 +241,7 @@ class AMapWebView(QWidget):
 
     def _on_map_ready(self):
         self._is_web_ready = True
-        self.set_heat_mode(self._pending_heat_mode)
-        self.set_points(self._pending_points)
-        self.set_selected_points(self._pending_selected_points)
-        self.set_route_points(self._pending_route_points)
-        self.search_places(self._pending_search_keyword, self._pending_search_city)
+        self._sync_state()
         self.map_ready.emit()
 
     def _on_map_failed(self, message):
@@ -238,3 +271,17 @@ class AMapWebView(QWidget):
                 f"{json.dumps(payload, ensure_ascii=False, default=_json_default)});"
             )
         self.web_view.page().runJavaScript(script)
+
+    def _sync_state(self):
+        payload = {
+            "heatMode": self._pending_heat_mode,
+            "points": self._pending_points,
+            "routePoints": self._pending_route_points,
+            "selectedPoints": self._pending_selected_points,
+            "search": {
+                "keyword": self._pending_search_keyword,
+                "city_name": self._pending_search_city,
+            },
+            "selectedMarkerKey": self._pending_selected_marker,
+        }
+        self._run_js("syncState", payload)

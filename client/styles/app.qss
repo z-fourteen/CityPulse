@@ -891,9 +891,11 @@ QScrollArea#profileMainScroll {
     border: none;
 }
 
-QScrollArea#homeMainScroll QWidget,
-QScrollArea#homeChipScroll QWidget,
-QScrollArea#profileMainScroll QWidget {
+QScrollArea#homeMainScroll > QWidget,
+QScrollArea#homeChipScroll > QWidget,
+QScrollArea#profileMainScroll > QWidget,
+QWidget#homeContent,
+QWidget#homeChipRow {
     background: transparent;
 }
 
@@ -1240,7 +1242,7 @@ QMenu::separator {
 QFrame#homeRouteCard {
     background: rgba(255, 255, 255, 224);
     border: 1px solid rgba(222, 209, 191, 190);
-    border-radius: 12px;
+    border-radius: 14px;
 }
 
 QFrame#homeRouteCard:hover {
@@ -1256,22 +1258,29 @@ QFrame#homeCoverShell {
 QLabel#homeRouteTag {
     background: #944717;
     color: #fffaf3;
-    border-radius: 13px;
+    border-radius: 14px;
     font-size: 12px;
     font-weight: 800;
-    padding: 5px 11px;
+    padding: 6px 12px;
+}
+
+QLabel#homeRouteTag[variant="featured"] {
+    background: rgba(255, 255, 255, 176);
+    color: #5f4a37;
+    border: 1px solid rgba(255, 255, 255, 132);
 }
 
 QLabel#homeRouteTitle {
     color: #2c251e;
-    font-size: 20px;
+    font-size: 22px;
     font-weight: 800;
-    line-height: 130%;
+    line-height: 138%;
 }
 
 QLabel#homeRouteMeta {
     color: #6b6055;
     font-size: 14px;
+    padding-bottom: 2px;
 }
 
 QPushButton#homeRouteLink {
@@ -1280,7 +1289,7 @@ QPushButton#homeRouteLink {
     color: #944717;
     font-weight: 800;
     font-size: 14px;
-    padding: 8px 0 4px 0;
+    padding: 10px 0 2px 0;
 }
 
 QPushButton#homeRouteLink:hover {

@@ -9,3 +9,8 @@ class ThemeService:
 
     def list_themes(self):
         return self.theme_repository.list_all()
+
+    def get_theme_by_name(self, theme_name):
+        if not theme_name:
+            return None
+        return self.theme_repository.get_by_name(theme_name.strip())

@@ -32,12 +32,8 @@
 
     .citypulse-marker {
       position: relative;
-      width: var(--marker-size, 12px);
-      height: var(--marker-size, 12px);
-      border-radius: 50%;
-      border: 1.5px solid rgba(255, 248, 232, 0.94);
-      background: rgba(185, 119, 61, 0.92);
-      box-shadow: 0 4px 10px rgba(80, 52, 28, 0.22);
+      width: var(--marker-size, 11px);
+      height: var(--marker-size, 11px);
       cursor: pointer;
       transform: translate(-50%, -50%);
     }
@@ -45,22 +41,44 @@
     .citypulse-marker::before {
       content: "";
       position: absolute;
-      inset: calc(var(--marker-size, 12px) * -0.30);
+      inset: 0;
       border-radius: 50%;
-      border: 1px solid rgba(148, 71, 23, var(--pulse-alpha, 0.18));
+      border: 1px solid rgba(241, 246, 242, 0.96);
+      background: rgba(172, 188, 180, 0.96);
+      box-shadow: 0 2px 7px rgba(85, 103, 93, 0.18);
     }
 
-    .citypulse-marker.level-high {
-      background: rgba(148, 71, 23, 0.94);
+    .citypulse-marker::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: calc(var(--marker-size, 11px) * 0.28);
+      height: calc(var(--marker-size, 11px) * 0.28);
+      border-radius: 50%;
+      background: rgba(244, 248, 244, 0.92);
+      transform: translate(-50%, -50%);
     }
 
-    .citypulse-marker.level-low {
-      background: rgba(185, 119, 61, 0.72);
+    .citypulse-marker.level-high::before {
+      background: rgba(156, 175, 165, 0.98);
+    }
+
+    .citypulse-marker.level-low::before {
+      background: rgba(190, 202, 196, 0.94);
     }
 
     .citypulse-marker.is-selected {
-      background: #3d4f41;
-      box-shadow: 0 5px 12px rgba(61, 79, 65, 0.24);
+      filter: none;
+    }
+
+    .citypulse-marker.is-selected::before {
+      background: #6f877a;
+      box-shadow: 0 0 0 3px rgba(227, 235, 230, 0.86);
+    }
+
+    .citypulse-marker.is-selected::after {
+      background: rgba(255, 250, 239, 1);
     }
 
     .citypulse-footstep {
@@ -111,17 +129,6 @@
       backdrop-filter: blur(14px);
       white-space: nowrap;
     }
-
-    @keyframes pulse {
-      0% {
-        transform: scale(0.7);
-        opacity: 0.74;
-      }
-      100% {
-        transform: scale(1.65);
-        opacity: 0;
-      }
-    }
   </style>
 </head>
 <body>
@@ -162,6 +169,43 @@
       }
     }
 
+    function loadPlugins(plugins) {
+      if (!map || !Array.isArray(plugins) || !plugins.length) {
+        return Promise.resolve();
+      }
+      return new Promise((resolve) => {
+        AMap.plugin(plugins, resolve);
+      });
+    }
+
+    function ensurePlaceSearch() {
+      if (placeSearch) {
+        return Promise.resolve(placeSearch);
+      }
+      return loadPlugins(["AMap.PlaceSearch"]).then(() => {
+        if (!placeSearch) {
+          placeSearch = new AMap.PlaceSearch({
+            citylimit: true,
+            pageSize: 20,
+            map
+          });
+        }
+        return placeSearch;
+      });
+    }
+
+    function ensureGeocoder() {
+      if (geocoder) {
+        return Promise.resolve(geocoder);
+      }
+      return loadPlugins(["AMap.Geocoder"]).then(() => {
+        if (!geocoder) {
+          geocoder = new AMap.Geocoder();
+        }
+        return geocoder;
+      });
+    }
+
     function markerClassFor(point) {
       return point.marker_type === "footstep" ? "citypulse-footstep" : "citypulse-marker";
     }
@@ -189,7 +233,6 @@
       markerNode.title = point.marker_label || point.poi_name || point.display_name || "";
       const size = markerSizeFor(point);
       markerNode.style.setProperty("--marker-size", `${size}px`);
-      markerNode.style.setProperty("--pulse-alpha", String(Math.max(0.12, Math.min(0.34, Number(point.heat_percent || 0) / 260))));
       markerNode.addEventListener("click", () => {
         window.citypulseMap.selectPoi(point.marker_key);
         notifySelected(point);
@@ -377,31 +420,33 @@
         return;
       }
       const fallbackPoint = buildMapClickCandidate(event.lnglat);
-      if (!geocoder) {
-        notifySelected(fallbackPoint);
-        return;
-      }
-      geocoder.getAddress(event.lnglat, (status, result) => {
-        if (status !== "complete" || !result || !result.regeocode) {
+      ensureGeocoder().then((geocoderInstance) => {
+        if (!geocoderInstance) {
           notifySelected(fallbackPoint);
           return;
         }
-        const regeocode = result.regeocode;
-        const poiName =
-          (Array.isArray(regeocode.pois) && regeocode.pois[0] && regeocode.pois[0].name) ||
-          (Array.isArray(regeocode.aois) && regeocode.aois[0] && regeocode.aois[0].name) ||
-          "";
-        const point = buildMapClickCandidate(event.lnglat, regeocode.addressComponent);
-        if (poiName) {
-          point.poi_name = poiName;
-          point.display_name = poiName;
-          point.description = poiName;
-        } else if (regeocode.formattedAddress) {
-          point.poi_name = point.poi_name || regeocode.formattedAddress;
-          point.display_name = point.poi_name;
-          point.description = regeocode.formattedAddress;
-        }
-        notifySelected(point);
+        geocoderInstance.getAddress(event.lnglat, (status, result) => {
+          if (status !== "complete" || !result || !result.regeocode) {
+            notifySelected(fallbackPoint);
+            return;
+          }
+          const regeocode = result.regeocode;
+          const poiName =
+            (Array.isArray(regeocode.pois) && regeocode.pois[0] && regeocode.pois[0].name) ||
+            (Array.isArray(regeocode.aois) && regeocode.aois[0] && regeocode.aois[0].name) ||
+            "";
+          const point = buildMapClickCandidate(event.lnglat, regeocode.addressComponent);
+          if (poiName) {
+            point.poi_name = poiName;
+            point.display_name = poiName;
+            point.description = poiName;
+          } else if (regeocode.formattedAddress) {
+            point.poi_name = point.poi_name || regeocode.formattedAddress;
+            point.display_name = point.poi_name;
+            point.description = regeocode.formattedAddress;
+          }
+          notifySelected(point);
+        });
       });
     }
 
@@ -430,43 +475,78 @@
         drawRoute(points || []);
         (points || [])
           .filter((point) => point.latitude && point.longitude)
-          .forEach(makeSelectedPointMarker);
+          .forEach((point, index) => makeSelectedPointMarker(point, index));
         fitMarkers();
+      },
+
+      syncState(payload) {
+        const next = payload || {};
+        heatMode = next.heatMode || "hot";
+        selectedMarkerKey = next.selectedMarkerKey != null ? String(next.selectedMarkerKey) : null;
+        basePoints = Array.isArray(next.points) ? next.points.slice() : [];
+        searchPoints = [];
+        renderPoints(basePoints);
+        drawRoute(Array.isArray(next.routePoints) ? next.routePoints : []);
+        clearSelectedPoints();
+        const selectedPoints = Array.isArray(next.selectedPoints) ? next.selectedPoints : [];
+        selectedPoints
+          .filter((point) => point.latitude && point.longitude)
+          .forEach((point, index) => makeSelectedPointMarker(point, index));
+        const search = next.search || {};
+        const keyword = String(search.keyword || "").trim();
+        const cityName = String(search.city_name || "").trim();
+        if (keyword) {
+          window.citypulseMap.searchPlaces({ keyword, city_name: cityName });
+          return;
+        }
+        if (selectedMarkerKey) {
+          window.citypulseMap.selectPoi(selectedMarkerKey);
+        } else {
+          fitMarkers();
+        }
       },
 
       searchPlaces(payload) {
         const keyword = String((payload && payload.keyword) || "").trim();
         const cityName = String((payload && payload.city_name) || "").trim();
-        if (!map || !placeSearch || !keyword) {
+        if (!map || !keyword) {
           searchPoints = [];
           renderPoints(basePoints);
           fitMarkers();
           return;
         }
-        placeSearch.setCity(cityName || "全国");
-        placeSearch.search(keyword, (status, result) => {
-          if (status !== "complete" || !result || !result.poiList || !Array.isArray(result.poiList.pois)) {
+        ensurePlaceSearch().then((placeSearchInstance) => {
+          if (!placeSearchInstance) {
             searchPoints = [];
             renderPoints(basePoints);
             fitMarkers();
             return;
           }
-          searchPoints = result.poiList.pois
-            .filter((poi) => poi && poi.location)
-            .map((poi) => ({
-              marker_key: `search:${poi.id || poi.name}:${poi.location.lat}:${poi.location.lng}`,
-              poi_name: poi.name || "地图检索点",
-              display_name: poi.name || "地图检索点",
-              address: poi.address || poi.name || "地图检索点",
-              latitude: Number(poi.location.lat),
-              longitude: Number(poi.location.lng),
-              city_name: cityName || "",
-              category_name: poi.type || "用户发现",
-              description: poi.name || "地图检索点",
-              image_url: null
-            }));
-          renderPoints(searchPoints.length ? searchPoints : basePoints);
-          fitMarkers();
+          placeSearchInstance.setCity(cityName || "全国");
+          placeSearchInstance.search(keyword, (status, result) => {
+            if (status !== "complete" || !result || !result.poiList || !Array.isArray(result.poiList.pois)) {
+              searchPoints = [];
+              renderPoints(basePoints);
+              fitMarkers();
+              return;
+            }
+            searchPoints = result.poiList.pois
+              .filter((poi) => poi && poi.location)
+              .map((poi) => ({
+                marker_key: `search:${poi.id || poi.name}:${poi.location.lat}:${poi.location.lng}`,
+                poi_name: poi.name || "地图搜索点",
+                display_name: poi.name || "地图搜索点",
+                address: poi.address || poi.name || "地图搜索点",
+                latitude: Number(poi.location.lat),
+                longitude: Number(poi.location.lng),
+                city_name: cityName || "",
+                category_name: poi.type || "用户发现",
+                description: poi.name || "地图搜索点",
+                image_url: null
+              }));
+            renderPoints(searchPoints.length ? searchPoints : basePoints);
+            fitMarkers();
+          });
         });
       },
 
@@ -514,7 +594,7 @@
       }
 
       const script = document.createElement("script");
-      script.src = `https://webapi.amap.com/maps?v=2.0&key=${settings.webKey}&plugin=AMap.Scale,AMap.ToolBar,AMap.PlaceSearch,AMap.Geocoder`;
+      script.src = `https://webapi.amap.com/maps?v=2.0&key=${settings.webKey}&plugin=AMap.Scale,AMap.ToolBar`;
       script.onload = () => {
         map = new AMap.Map("map", {
           center: [116.397428, 39.90923],
@@ -522,12 +602,6 @@
           mapStyle: settings.mapStyle || "amap://styles/normal",
           viewMode: "2D"
         });
-        placeSearch = new AMap.PlaceSearch({
-          citylimit: true,
-          pageSize: 20,
-          map
-        });
-        geocoder = new AMap.Geocoder();
         map.addControl(new AMap.Scale());
         map.addControl(new AMap.ToolBar({ position: "RB" }));
         map.on("click", handleMapClick);

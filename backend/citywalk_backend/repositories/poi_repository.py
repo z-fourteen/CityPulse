@@ -6,7 +6,7 @@ from citywalk_backend.db.connection import get_cursor
 class POIRepository:
     """Database access methods for POI-related queries."""
 
-    def search(self, city_id=None, category_id=None, keyword=None):
+    def search(self, city_id=None, category_id=None, keyword=None, limit=None):
         sql = """
             SELECT
                 p.`poi_id`,
@@ -28,8 +28,12 @@ class POIRepository:
               AND (%s IS NULL OR p.`poi_name` LIKE CONCAT('%%', %s, '%%'))
             ORDER BY ps.`route_count` DESC, p.`poi_name` ASC
         """
+        params = [city_id, city_id, category_id, category_id, keyword, keyword]
+        if limit is not None:
+            sql += "\n LIMIT %s"
+            params.append(max(1, int(limit)))
         with get_cursor() as cursor:
-            cursor.execute(sql, (city_id, city_id, category_id, category_id, keyword, keyword))
+            cursor.execute(sql, tuple(params))
             return cursor.fetchall()
 
     def list_by_category(self, category_id):

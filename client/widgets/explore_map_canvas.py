@@ -210,13 +210,13 @@ class ExploreMapCanvas(QWidget):
             hovered = point["poi_id"] == self._hover_poi_id
 
             if self.heat_mode == "hidden":
-                radius = 4.2 + min(2.6, max(0, 4 - point.get("route_count", 0)) * 0.7)
-                fill = QColor("#944717" if hidden else "#b9773d")
-                ring = QColor(214, 177, 99, 84 if hidden else 48)
+                radius = 3.9 + min(1.4, max(0, 4 - point.get("route_count", 0)) * 0.35)
+                fill = QColor("#9fb2a8" if hidden else "#b9c7c0")
+                ring = QColor(193, 204, 198, 88 if hidden else 54)
             else:
-                radius = 4.8 + min(3.2, score / 42)
-                fill = QColor("#b9773d")
-                ring = QColor(164, 91, 42, 54)
+                radius = 4.1 + min(1.2, score / 120)
+                fill = QColor("#b5c4bc")
+                ring = QColor(189, 200, 194, 52)
 
             if selected or hovered:
                 radius += 1.8
@@ -226,13 +226,13 @@ class ExploreMapCanvas(QWidget):
             painter.setPen(QPen(ring, 1.4))
             painter.drawEllipse(pos, ring_radius, ring_radius)
 
-            fill.setAlpha(154 if self.heat_mode == "hot" else 206)
+            fill.setAlpha(188 if self.heat_mode == "hot" else 214)
             painter.setBrush(fill)
-            painter.setPen(QPen(QColor(255, 250, 234, 176), 0.95))
+            painter.setPen(QPen(QColor(242, 247, 243, 210), 0.95))
             painter.drawEllipse(pos, radius, radius)
 
             if selected:
-                painter.setPen(QPen(QColor("#5e3a18"), 1.6))
+                painter.setPen(QPen(QColor("#6f877a"), 1.6))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawEllipse(pos, radius + 3.4, radius + 3.4)
 
@@ -309,9 +309,9 @@ class ExploreMapCanvas(QWidget):
             if screen is None:
                 continue
             if self.heat_mode == "hidden":
-                radius = 7.6 + min(2.2, max(0, 4 - point.get("route_count", 0)) * 0.55)
+                radius = 6.8 + min(1.6, max(0, 4 - point.get("route_count", 0)) * 0.3)
             else:
-                radius = 8.2 + min(2.8, float(point.get("score") or 0) / 48)
+                radius = 7.0 + min(1.4, float(point.get("score") or 0) / 120)
             if math.hypot(target.x() - screen.x(), target.y() - screen.y()) <= radius:
                 return point
         return None

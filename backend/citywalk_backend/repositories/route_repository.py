@@ -19,11 +19,11 @@ class RouteRepository:
     def list_published(self, city_id=None, theme_id=None, sort_by="hot", limit=None, offset=0):
         stats_table = self.stats_repository.route_stats_table_name()
         order_sql = {
-            "hot": "rs.`popularity_score` DESC, r.`create_time` DESC",
+            "hot": "rs.`popularity_score` DESC, r.`route_id` DESC",
             "latest": "r.`create_time` DESC",
             "updated": "r.`update_time` DESC, r.`create_time` DESC, r.`route_id` DESC",
             "rating": "rs.`avg_rating` DESC, rs.`popularity_score` DESC",
-        }.get(sort_by, "rs.`popularity_score` DESC, r.`create_time` DESC")
+        }.get(sort_by, "rs.`popularity_score` DESC, r.`route_id` DESC")
 
         sql = f"""
             SELECT
@@ -161,6 +161,43 @@ class RouteRepository:
             LEFT JOIN `Route_Detail` rd ON r.`route_id` = rd.`route_id`
             WHERE r.`route_id` = %s
               AND r.`status` = 'published'
+        """.format(stats_table=stats_table)
+        with get_cursor() as cursor:
+            cursor.execute(sql, (route_id,))
+            return cursor.fetchone()
+
+    def get_detail_for_admin(self, route_id):
+        stats_table = self.stats_repository.route_stats_table_name()
+        sql = """
+            SELECT
+                r.`route_id`,
+                r.`route_name`,
+                r.`creator_id`,
+                COALESCE(t.`theme_name`, r.`requested_theme_name`, '未分类') AS `theme_name`,
+                c.`city_name`,
+                u.`username` AS `creator_name`,
+                r.`description`,
+                r.`cover_image_url`,
+                r.`total_distance`,
+                r.`estimated_duration`,
+                r.`requested_theme_name`,
+                r.`status`,
+                r.`create_time`,
+                rd.`detail_description`,
+                rd.`cultural_background`,
+                rd.`tips`,
+                COALESCE(rs.`view_count`, 0) AS `view_count`,
+                COALESCE(rs.`collect_count`, 0) AS `collect_count`,
+                COALESCE(rs.`review_count`, 0) AS `review_count`,
+                rs.`avg_rating`,
+                COALESCE(rs.`popularity_score`, 0) AS `popularity_score`
+            FROM `Route` r
+            LEFT JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
+            JOIN `City` c ON r.`city_id` = c.`city_id`
+            JOIN `User` u ON r.`creator_id` = u.`user_id`
+            LEFT JOIN `{stats_table}` rs ON r.`route_id` = rs.`route_id`
+            LEFT JOIN `Route_Detail` rd ON r.`route_id` = rd.`route_id`
+            WHERE r.`route_id` = %s
         """.format(stats_table=stats_table)
         with get_cursor() as cursor:
             cursor.execute(sql, (route_id,))
