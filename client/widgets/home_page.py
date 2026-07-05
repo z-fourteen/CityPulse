@@ -927,7 +927,12 @@ class HomePage(PaperCanvas):
         self._next_offset = 0
         self._has_more_routes = True
         self._is_loading_more = False
+        self._search_mode = False
         self._loaded = False
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(300)
+        self._search_timer.timeout.connect(self._run_keyword_search)
         self._build_ui()
         if auto_load:
             self.ensure_loaded()
@@ -1122,6 +1127,9 @@ class HomePage(PaperCanvas):
             return
         self.sort_by = sort_by
         self._sync_sort_buttons()
+        if self._uses_remote_search():
+            self._run_keyword_search()
+            return
         self.refresh()
 
     def _sync_sort_buttons(self):
@@ -1131,7 +1139,15 @@ class HomePage(PaperCanvas):
         self.time_sort_button.setChecked(self.sort_by == "updated")
 
     def _set_search_text(self, text):
-        self.search_text = text.strip().lower()
+        self.search_text = text.strip()
+        if self._uses_remote_search():
+            self._search_timer.start()
+            return
+        self._search_timer.stop()
+        if self._search_mode:
+            self._search_mode = False
+            self.refresh()
+            return
         self._apply_filters()
 
     def _set_filter(self, title, value):
@@ -1142,12 +1158,15 @@ class HomePage(PaperCanvas):
             "主题": "theme",
         }
         self.filters[key_map[title]] = value
+        if self._uses_remote_search():
+            self._run_keyword_search()
+            return
         self._apply_filters()
 
     def _apply_filters(self):
         routes = []
         for route in self.routes:
-            if not self._matches_search(route):
+            if not self._search_mode and not self._matches_search(route):
                 continue
             if not self._matches_filters(route):
                 continue
@@ -1159,6 +1178,8 @@ class HomePage(PaperCanvas):
         self._queue_load_more_if_needed()
 
     def _load_more_routes(self):
+        if self._search_mode:
+            return
         if self._is_loading_more or not self._has_more_routes:
             return
 
@@ -1235,11 +1256,12 @@ class HomePage(PaperCanvas):
     def _matches_search(self, route):
         if not self.search_text:
             return True
+        keyword = self.search_text.lower()
         haystack = " ".join(
             str(route.get(field) or "")
             for field in ("route_name", "city_name", "theme_name", "description")
         ).lower()
-        return self.search_text in haystack
+        return keyword in haystack
 
     def _matches_filters(self, route):
         city = self.filters.get("city")
@@ -1309,6 +1331,8 @@ class HomePage(PaperCanvas):
         return "本周主推"
 
     def _queue_load_more_if_needed(self):
+        if self._search_mode:
+            return
         if not self.main_scroll or not self._has_more_routes or self._is_loading_more:
             return
         scrollbar = self.main_scroll.verticalScrollBar()
@@ -1317,6 +1341,8 @@ class HomePage(PaperCanvas):
 
     def _on_main_scroll(self, value):
         self._sync_virtual_list_viewport()
+        if self._search_mode:
+            return
         if not self.main_scroll or self._is_loading_more or not self._has_more_routes:
             return
         scrollbar = self.main_scroll.verticalScrollBar()
@@ -1331,3 +1357,61 @@ class HomePage(PaperCanvas):
             scrollbar.value(),
             self.main_scroll.viewport().height(),
         )
+
+    def _uses_remote_search(self):
+        return len(self.search_text.strip()) >= 2
+
+    def _run_keyword_search(self):
+        keyword = self.search_text.strip()
+        if len(keyword) < 2:
+            return
+
+        self._search_mode = True
+        self._is_loading_more = True
+        self._has_more_routes = False
+        self.loading_label.setText("正在搜索相关路线...")
+        self.loading_label.show()
+        try:
+            data = unwrap_data(
+                self.api_client.get_route_search(
+                    {
+                        "keyword": keyword,
+                        "city_id": self._selected_city_id(),
+                        "theme_id": self._selected_theme_id(),
+                        "limit": max(self.page_size, 30),
+                        "offset": 0,
+                    }
+                )
+            )
+            self.routes = list(data.get("routes") or [])
+            self.route_nodes = data.get("route_poi_summaries") or {}
+            self._next_offset = len(self.routes)
+            self._apply_filters()
+        except Exception as exc:
+            QMessageBox.warning(self, "搜索失败", str(exc))
+            self.routes = []
+            self.route_nodes = {}
+            self.filtered_routes = []
+            self.route_list.set_routes([])
+            self.empty_label.show()
+        finally:
+            self._is_loading_more = False
+            self.loading_label.hide()
+
+    def _selected_city_id(self):
+        city_name = self.filters.get("city")
+        if not city_name:
+            return None
+        for city in self.all_cities:
+            if isinstance(city, dict) and city.get("city_name") == city_name:
+                return city.get("city_id")
+        return None
+
+    def _selected_theme_id(self):
+        theme_name = self.filters.get("theme")
+        if not theme_name:
+            return None
+        for theme in self.themes:
+            if theme.get("theme_name") == theme_name:
+                return theme.get("theme_id")
+        return None

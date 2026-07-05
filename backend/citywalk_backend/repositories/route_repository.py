@@ -25,6 +25,15 @@ class RouteRepository:
             "rating": "rs.`avg_rating` DESC, rs.`popularity_score` DESC",
         }.get(sort_by, "rs.`popularity_score` DESC, r.`route_id` DESC")
 
+        conditions = ["r.`status` = 'published'"]
+        params = []
+        if city_id is not None:
+            conditions.append("r.`city_id` = %s")
+            params.append(city_id)
+        if theme_id is not None:
+            conditions.append("r.`theme_id` = %s")
+            params.append(theme_id)
+
         sql = f"""
             SELECT
                 r.`route_id`,
@@ -44,12 +53,9 @@ class RouteRepository:
             JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
             JOIN `City` c ON r.`city_id` = c.`city_id`
             JOIN `{stats_table}` rs ON r.`route_id` = rs.`route_id`
-            WHERE r.`status` = 'published'
-              AND (%s IS NULL OR r.`city_id` = %s)
-              AND (%s IS NULL OR r.`theme_id` = %s)
+            WHERE {" AND ".join(conditions)}
             ORDER BY {order_sql}
         """
-        params = [city_id, city_id, theme_id, theme_id]
         if limit is not None:
             sql += "\n LIMIT %s OFFSET %s"
             params.extend((int(limit), max(0, int(offset))))
@@ -62,6 +68,15 @@ class RouteRepository:
             "latest": "r.`create_time` DESC, r.`route_id` DESC",
             "updated": "r.`update_time` DESC, r.`create_time` DESC, r.`route_id` DESC",
         }.get(sort_by, "r.`update_time` DESC, r.`create_time` DESC, r.`route_id` DESC")
+
+        conditions = ["r.`status` = 'published'"]
+        params = []
+        if city_id is not None:
+            conditions.append("r.`city_id` = %s")
+            params.append(city_id)
+        if theme_id is not None:
+            conditions.append("r.`theme_id` = %s")
+            params.append(theme_id)
 
         sql = f"""
             SELECT
@@ -81,15 +96,145 @@ class RouteRepository:
             FROM `Route` r
             JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
             JOIN `City` c ON r.`city_id` = c.`city_id`
-            WHERE r.`status` = 'published'
-              AND (%s IS NULL OR r.`city_id` = %s)
-              AND (%s IS NULL OR r.`theme_id` = %s)
+            WHERE {" AND ".join(conditions)}
             ORDER BY {order_sql}
         """
-        params = [city_id, city_id, theme_id, theme_id]
         if limit is not None:
             sql += "\n LIMIT %s OFFSET %s"
             params.extend((int(limit), max(0, int(offset))))
+        with get_cursor() as cursor:
+            cursor.execute(sql, tuple(params))
+            return cursor.fetchall()
+
+    def search_published(self, keyword, city_id=None, theme_id=None, limit=20, offset=0):
+        keyword = (keyword or "").strip()
+        if not keyword:
+            return self.list_published_light(
+                city_id=city_id,
+                theme_id=theme_id,
+                sort_by="updated",
+                limit=limit,
+                offset=offset,
+            )
+
+        row_limit = max(1, int(limit or 20)) + max(0, int(offset or 0))
+        route_matches = list(self._search_route_fields(keyword, city_id, theme_id, row_limit))
+        poi_matches = list(self._search_route_pois(keyword, city_id, theme_id, row_limit))
+
+        merged = []
+        seen_route_ids = set()
+        for route in route_matches + poi_matches:
+            route_id = route.get("route_id")
+            if route_id in seen_route_ids:
+                continue
+            seen_route_ids.add(route_id)
+            merged.append(route)
+
+        start = max(0, int(offset or 0))
+        end = start + max(1, int(limit or 20))
+        return merged[start:end]
+
+    def _search_route_fields(self, keyword, city_id, theme_id, limit):
+        stats_table = self.stats_repository.route_stats_table_name()
+        like_keyword = f"%{keyword}%"
+        conditions = [
+            "r.`status` = 'published'",
+            """(
+                r.`route_name` LIKE %s
+                OR r.`description` LIKE %s
+                OR c.`city_name` LIKE %s
+                OR t.`theme_name` LIKE %s
+                OR r.`requested_theme_name` LIKE %s
+            )""",
+        ]
+        params = [like_keyword, like_keyword, like_keyword, like_keyword, like_keyword]
+        if city_id is not None:
+            conditions.append("r.`city_id` = %s")
+            params.append(city_id)
+        if theme_id is not None:
+            conditions.append("r.`theme_id` = %s")
+            params.append(theme_id)
+
+        sql = f"""
+            SELECT
+                r.`route_id`,
+                r.`route_name`,
+                COALESCE(t.`theme_name`, r.`requested_theme_name`, '') AS `theme_name`,
+                c.`city_name`,
+                r.`description`,
+                r.`cover_image_url`,
+                r.`total_distance`,
+                r.`estimated_duration`,
+                COALESCE(rs.`view_count`, 0) AS `view_count`,
+                COALESCE(rs.`collect_count`, 0) AS `collect_count`,
+                COALESCE(rs.`review_count`, 0) AS `review_count`,
+                COALESCE(rs.`avg_rating`, 0) AS `avg_rating`,
+                COALESCE(rs.`popularity_score`, 0) AS `popularity_score`
+            FROM `Route` r
+            LEFT JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
+            JOIN `City` c ON r.`city_id` = c.`city_id`
+            LEFT JOIN `{stats_table}` rs ON r.`route_id` = rs.`route_id`
+            WHERE {" AND ".join(conditions)}
+            ORDER BY
+                CASE
+                    WHEN r.`route_name` LIKE %s THEN 0
+                    WHEN c.`city_name` LIKE %s THEN 1
+                    WHEN COALESCE(t.`theme_name`, r.`requested_theme_name`, '') LIKE %s THEN 2
+                    ELSE 3
+                END,
+                r.`update_time` DESC,
+                r.`route_id` DESC
+            LIMIT %s
+        """
+        params.extend((like_keyword, like_keyword, like_keyword, int(limit)))
+        with get_cursor() as cursor:
+            cursor.execute(sql, tuple(params))
+            return cursor.fetchall()
+
+    def _search_route_pois(self, keyword, city_id, theme_id, limit):
+        stats_table = self.stats_repository.route_stats_table_name()
+        like_keyword = f"%{keyword}%"
+        conditions = [
+            "r.`status` = 'published'",
+            "p.`poi_name` LIKE %s",
+        ]
+        params = [like_keyword]
+        if city_id is not None:
+            conditions.append("r.`city_id` = %s")
+            params.append(city_id)
+        if theme_id is not None:
+            conditions.append("r.`theme_id` = %s")
+            params.append(theme_id)
+
+        sql = f"""
+            SELECT
+                r.`route_id`,
+                r.`route_name`,
+                COALESCE(t.`theme_name`, r.`requested_theme_name`, '') AS `theme_name`,
+                c.`city_name`,
+                r.`description`,
+                r.`cover_image_url`,
+                r.`total_distance`,
+                r.`estimated_duration`,
+                COALESCE(rs.`view_count`, 0) AS `view_count`,
+                COALESCE(rs.`collect_count`, 0) AS `collect_count`,
+                COALESCE(rs.`review_count`, 0) AS `review_count`,
+                COALESCE(rs.`avg_rating`, 0) AS `avg_rating`,
+                COALESCE(rs.`popularity_score`, 0) AS `popularity_score`
+            FROM `Route_POI` rp
+            JOIN `POI` p ON rp.`poi_id` = p.`poi_id`
+            JOIN `Route` r ON rp.`route_id` = r.`route_id`
+            LEFT JOIN `Theme` t ON r.`theme_id` = t.`theme_id`
+            JOIN `City` c ON r.`city_id` = c.`city_id`
+            LEFT JOIN `{stats_table}` rs ON r.`route_id` = rs.`route_id`
+            WHERE {" AND ".join(conditions)}
+            ORDER BY
+                rs.`popularity_score` DESC,
+                r.`update_time` DESC,
+                r.`route_id` DESC
+            LIMIT %s
+        """
+        params.append(int(limit))
         with get_cursor() as cursor:
             cursor.execute(sql, tuple(params))
             return cursor.fetchall()

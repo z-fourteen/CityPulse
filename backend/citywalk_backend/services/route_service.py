@@ -40,6 +40,18 @@ class RouteService:
             offset=offset,
         )
 
+    def search_routes(self, keyword, city_id=None, theme_id=None, limit=20, offset=0):
+        keyword = (keyword or "").strip()
+        if len(keyword) < 2:
+            return []
+        return self.route_repository.search_published(
+            keyword=keyword,
+            city_id=city_id,
+            theme_id=theme_id,
+            limit=limit,
+            offset=offset,
+        )
+
     def list_created_routes(self, user_id, published_only=False):
         return self.route_repository.list_by_creator(user_id, published_only=published_only)
 

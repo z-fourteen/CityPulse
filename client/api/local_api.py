@@ -111,6 +111,25 @@ class LocalApiClient:
 
         return self._handle(action)
 
+    def get_route_search(self, query):
+        query = query or {}
+
+        def action():
+            routes = self.route_service.search_routes(
+                keyword=query.get("keyword", ""),
+                city_id=query.get("city_id"),
+                theme_id=query.get("theme_id"),
+                limit=query.get("limit", 20),
+                offset=query.get("offset", 0),
+            )
+            route_ids = [route["route_id"] for route in routes]
+            return {
+                "routes": routes,
+                "route_poi_summaries": self.route_service.list_route_poi_summaries(route_ids),
+            }
+
+        return self._handle(action)
+
     def get_routes_by_poi(self, poi_id, query):
         query = query or {}
         return self._handle(

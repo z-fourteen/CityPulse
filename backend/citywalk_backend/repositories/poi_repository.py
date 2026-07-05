@@ -7,6 +7,19 @@ class POIRepository:
     """Database access methods for POI-related queries."""
 
     def search(self, city_id=None, category_id=None, keyword=None, limit=None):
+        conditions = []
+        params = []
+        if city_id is not None:
+            conditions.append("p.`city_id` = %s")
+            params.append(city_id)
+        if category_id is not None:
+            conditions.append("p.`category_id` = %s")
+            params.append(category_id)
+        if keyword:
+            conditions.append("p.`poi_name` LIKE CONCAT('%%', %s, '%%')")
+            params.append(keyword)
+
+        where_sql = f"WHERE {' AND '.join(conditions)}" if conditions else ""
         sql = """
             SELECT
                 p.`poi_id`,
@@ -23,12 +36,9 @@ class POIRepository:
             JOIN `Category` cat ON p.`category_id` = cat.`category_id`
             JOIN `City` c ON p.`city_id` = c.`city_id`
             JOIN `POI_Stats` ps ON p.`poi_id` = ps.`poi_id`
-            WHERE (%s IS NULL OR p.`city_id` = %s)
-              AND (%s IS NULL OR p.`category_id` = %s)
-              AND (%s IS NULL OR p.`poi_name` LIKE CONCAT('%%', %s, '%%'))
+            {where_sql}
             ORDER BY ps.`route_count` DESC, p.`poi_name` ASC
-        """
-        params = [city_id, city_id, category_id, category_id, keyword, keyword]
+        """.format(where_sql=where_sql)
         if limit is not None:
             sql += "\n LIMIT %s"
             params.append(max(1, int(limit)))
