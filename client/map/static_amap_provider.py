@@ -9,15 +9,27 @@ class StaticAMapProvider:
     def is_configured(self):
         return bool(amap_config.web_service_key.strip())
 
-    def route_url(self, pois, size=(520, 360), zoom=None):
+    def route_url(
+        self,
+        pois,
+        size=(520, 360),
+        zoom=None,
+        include_markers=True,
+        include_path=True,
+    ):
         points = self._valid_points(pois)
         if not self.is_configured() or not points:
             return None
 
         params = self._base_params(size=size, zoom=zoom)
-        params["markers"] = self._markers(points)
-        if len(points) >= 2:
+        if include_markers:
+            params["markers"] = self._markers(points)
+        if include_path and len(points) >= 2:
             params["paths"] = self._path(points)
+        if not include_markers and not include_path:
+            lng, lat = self._center(points)
+            params["location"] = f"{lng},{lat}"
+            params["zoom"] = int(zoom or self._auto_zoom(points))
         return f"{self.endpoint}?{urlencode(params)}"
 
     def footprint_url(self, route_items, size=(760, 360), zoom=None):
@@ -59,6 +71,25 @@ class StaticAMapProvider:
                 continue
             points.append((lng, lat, poi))
         return points
+
+    def _center(self, points):
+        lng = sum(point[0] for point in points) / len(points)
+        lat = sum(point[1] for point in points) / len(points)
+        return round(lng, 6), round(lat, 6)
+
+    def _auto_zoom(self, points):
+        lngs = [point[0] for point in points]
+        lats = [point[1] for point in points]
+        span = max(max(lngs) - min(lngs), max(lats) - min(lats))
+        if span <= 0.015:
+            return 15
+        if span <= 0.04:
+            return 14
+        if span <= 0.08:
+            return 13
+        if span <= 0.18:
+            return 12
+        return 11
 
     def _markers(self, points):
         marker_items = []

@@ -1,6 +1,7 @@
+import json
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import (
     QColor,
     QFont,
@@ -10,6 +11,7 @@ from PyQt6.QtGui import (
     QPen,
     QPixmap,
 )
+from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from PyQt6.QtWidgets import (
     QButtonGroup,
     QDoubleSpinBox,
@@ -26,6 +28,8 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from client.map.static_amap_provider import StaticAMapProvider
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PAPER_TEXTURE = PROJECT_ROOT / "client" / "resources" / "auth" / "paper_texture.png"
@@ -500,6 +504,10 @@ class MiniRouteMap(QWidget):
         self.setObjectName("routeDetailMiniMap")
         self.pois = []
         self.active_poi_id = None
+        self.static_provider = StaticAMapProvider()
+        self.static_pixmap = QPixmap()
+        self.static_error = ""
+        self._network = QNetworkAccessManager(self)
         self.setMinimumHeight(300)
 
         # Animation state
@@ -515,6 +523,9 @@ class MiniRouteMap(QWidget):
         self.pois = pois or []
         self.active_poi_id = self.pois[0]["poi_id"] if self.pois else None
         self._anim_prev_id = self.active_poi_id
+        self.static_pixmap = QPixmap()
+        self.static_error = ""
+        self._load_static_map()
         self.update()
 
     def focus_poi(self, poi_id):
@@ -545,19 +556,22 @@ class MiniRouteMap(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
 
-        gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        gradient.setColorAt(0, QColor("#f5f1e7"))
-        gradient.setColorAt(0.56, QColor("#e2dccb"))
-        gradient.setColorAt(1, QColor("#c9d4c7"))
-        painter.setBrush(gradient)
-        painter.setPen(QPen(QColor(111, 154, 130, 88), 1))
-        painter.drawRoundedRect(rect, 8, 8)
+        if not self.static_pixmap.isNull():
+            self._paint_static_map(painter, rect)
+        else:
+            gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            gradient.setColorAt(0, QColor("#f5f1e7"))
+            gradient.setColorAt(0.56, QColor("#e2dccb"))
+            gradient.setColorAt(1, QColor("#c9d4c7"))
+            painter.setBrush(gradient)
+            painter.setPen(QPen(QColor(111, 154, 130, 88), 1))
+            painter.drawRoundedRect(rect, 8, 8)
 
-        painter.setPen(QPen(QColor(111, 154, 130, 34), 1, Qt.PenStyle.DashLine))
-        for y in range(42, self.height(), 52):
-            painter.drawLine(24, y, self.width() - 24, y + 22)
-        for x in range(44, self.width(), 72):
-            painter.drawLine(x, 22, x - 18, self.height() - 24)
+            painter.setPen(QPen(QColor(111, 154, 130, 34), 1, Qt.PenStyle.DashLine))
+            for y in range(42, self.height(), 52):
+                painter.drawLine(24, y, self.width() - 24, y + 22)
+            for x in range(44, self.width(), 72):
+                painter.drawLine(x, 22, x - 18, self.height() - 24)
 
         # ── POI markers (handles both static-map and hand-drawn modes) ──
         self._paint_poi_markers(painter)
@@ -614,6 +628,8 @@ class MiniRouteMap(QWidget):
                 ),
             )
 
+        self._paint_static_error(painter, rect)
+
     def _points(self):
         if not self.pois:
             return []
@@ -632,6 +648,78 @@ class MiniRouteMap(QWidget):
             y = rect.bottom() - (lat - min_lat) / lat_span * rect.height()
             points.append((poi, QPointF(x, y)))
         return points
+
+    def _load_static_map(self):
+        url = self.static_provider.route_url(
+            self.pois,
+            size=(520, 360),
+            include_markers=False,
+            include_path=False,
+        )
+        if not url:
+            self.static_error = "AMAP_WEB_SERVICE_KEY 未配置，或路线缺少有效经纬度。"
+            return
+        reply = self._network.get(QNetworkRequest(QUrl(url)))
+        reply.finished.connect(lambda reply=reply: self._static_map_loaded(reply))
+
+    def _static_map_loaded(self, reply):
+        data = reply.readAll()
+        error = reply.errorString() if reply.error() else ""
+        reply.deleteLater()
+        pixmap = QPixmap()
+        if pixmap.loadFromData(data):
+            self.static_pixmap = pixmap
+            self.static_error = ""
+            self.update()
+            return
+        self.static_error = self._static_error_text(bytes(data), error)
+        self.update()
+
+    def _static_error_text(self, data, network_error=""):
+        if network_error:
+            return f"高德静态图网络错误：{network_error}"
+        try:
+            payload = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return "高德静态图返回内容不是图片。"
+        info = payload.get("info") or "UNKNOWN_ERROR"
+        infocode = payload.get("infocode")
+        return f"高德静态图加载失败：{info}" + (f" ({infocode})" if infocode else "")
+
+    def _paint_static_error(self, painter, rect):
+        if not self.static_error:
+            return
+        box = QRectF(rect.left() + 14, rect.top() + 46, rect.width() - 28, 54)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(255, 250, 239, 226))
+        painter.drawRoundedRect(box, 8, 8)
+        painter.setPen(QColor("#2F5D50"))
+        font = QFont(self.font())
+        font.setPointSize(8)
+        painter.setFont(font)
+        painter.drawText(
+            box.adjusted(10, 6, -10, -6),
+            Qt.AlignmentFlag.AlignVCenter,
+            self.static_error,
+        )
+
+    def _paint_static_map(self, painter, rect):
+        path = QPainterPath()
+        path.addRoundedRect(rect, 8, 8)
+        painter.setClipPath(path)
+        scaled = self.static_pixmap.scaled(
+            self.size(),
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        painter.drawPixmap(
+            (self.width() - scaled.width()) // 2,
+            (self.height() - scaled.height()) // 2,
+            scaled,
+        )
+        painter.setClipping(False)
+        painter.setPen(QPen(QColor(111, 154, 130, 112), 1))
+        painter.drawRoundedRect(rect, 8, 8)
 
     def _paint_poi_markers(self, painter):
         """Draw animated POI markers (handles both static-map and hand-drawn modes)."""
