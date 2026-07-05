@@ -66,7 +66,7 @@ class RouteService:
         if record_view:
             affected = self.route_repository.add_view_log(route_id, user_id=user_id, ip_address=ip_address)
             if affected:
-                self.stats_service.refresh_route_stats_cache_for_route(route_id)
+                self.stats_service.increment_route_view_count(route_id)
         return route
 
     def get_route_pois(self, route_id):
@@ -126,16 +126,16 @@ class RouteService:
                 cursor=cursor,
             )
             self._insert_route_pois(route_id, poi_items, cursor)
-        self.stats_service.refresh_route_stats_cache_for_route(route_id)
+            self.stats_service.refresh_route_stats_cache_for_route(route_id, cursor=cursor)
         return route_id
 
     def edit_route(self, user, route_id, route_data, poi_items):
-        self._require_route_owner_or_admin(user, route_id)
         is_admin = has_role(user.get("role"), "admin")
         self._validate_poi_items(poi_items)
         self._validate_theme_fields(route_data)
 
         with transaction() as cursor:
+            self._require_route_owner_or_admin(user, route_id, cursor=cursor)
             self.route_repository.update_route(
                 route_id=route_id,
                 route_name=route_data["route_name"],
@@ -159,15 +159,15 @@ class RouteService:
             self._insert_route_pois(route_id, poi_items, cursor)
             if not is_admin:
                 self.route_repository.update_status(route_id, "pending", cursor=cursor)
-        self.stats_service.refresh_route_stats_cache_for_route(route_id)
+            self.stats_service.refresh_route_stats_cache_for_route(route_id, cursor=cursor)
         return route_id
 
     def submit_route_for_audit(self, user, route_id):
-        self._require_route_owner_or_admin(user, route_id)
         with transaction() as cursor:
+            self._require_route_owner_or_admin(user, route_id, cursor=cursor)
             affected = self.route_repository.update_status(route_id, "pending", cursor=cursor)
-        if affected:
-            self.stats_service.refresh_route_stats_cache_for_route(route_id)
+            if affected:
+                self.stats_service.refresh_route_stats_cache_for_route(route_id, cursor=cursor)
         return affected
 
     def audit_route(self, admin_user, route_id, approved=True):
@@ -177,17 +177,18 @@ class RouteService:
             if approved:
                 self._resolve_requested_theme(route_id, cursor)
             affected_rows = self.route_repository.update_pending_status(route_id, target_status, cursor=cursor)
+            if affected_rows:
+                self.stats_service.refresh_route_stats_cache_for_route(route_id, cursor=cursor)
         if affected_rows == 0:
             raise ValueError("Route is not pending or does not exist.")
-        self.stats_service.refresh_route_stats_cache_for_route(route_id)
         return affected_rows
 
     def archive_route(self, user, route_id):
         self._require_role(user, "admin")
         with transaction() as cursor:
             affected = self.route_repository.update_status(route_id, "archived", cursor=cursor)
-        if affected:
-            self.stats_service.refresh_route_stats_cache_for_route(route_id)
+            if affected:
+                self.stats_service.refresh_route_stats_cache_for_route(route_id, cursor=cursor)
         return affected
 
     def _insert_route_pois(self, route_id, poi_items, cursor):
@@ -227,7 +228,7 @@ class RouteService:
             raise ValueError("Either theme_id or requested_theme_name is required.")
 
     def _resolve_requested_theme(self, route_id, cursor):
-        route = self.route_repository.get_route_for_permission(route_id)
+        route = self.route_repository.get_route_for_permission(route_id, cursor=cursor)
         if not route:
             raise ValueError("Route not found.")
         requested_theme_name = (route.get("requested_theme_name") or "").strip()
@@ -253,12 +254,12 @@ class RouteService:
         if not user or not has_role(user.get("role"), required_role):
             raise PermissionError(f"Role '{required_role}' is required.")
 
-    def _require_route_owner_or_admin(self, user, route_id):
+    def _require_route_owner_or_admin(self, user, route_id, cursor=None):
         self._require_login(user)
         if has_role(user.get("role"), "admin"):
             return
 
-        route = self.route_repository.get_route_for_permission(route_id)
+        route = self.route_repository.get_route_for_permission(route_id, cursor=cursor)
         if not route:
             raise ValueError("Route not found.")
         if route["creator_id"] != user["user_id"]:

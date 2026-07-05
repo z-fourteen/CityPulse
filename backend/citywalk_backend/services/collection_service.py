@@ -23,11 +23,11 @@ class CollectionService:
         except IntegrityError:
             return 0
         if affected:
-            self.stats_service.refresh_route_stats_cache_for_route(route_id)
+            self.stats_service.increment_route_collect_count(route_id)
         return affected
 
     def cancel_collection(self, user_id, route_id):
         affected = self.collection_repository.remove(user_id, route_id)
         if affected:
-            self.stats_service.refresh_route_stats_cache_for_route(route_id)
+            self.stats_service.increment_route_collect_count(route_id, delta=-1)
         return affected

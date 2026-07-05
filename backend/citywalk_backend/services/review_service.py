@@ -22,5 +22,5 @@ class ReviewService:
             comment=comment,
         )
         if affected:
-            self.stats_service.refresh_route_stats_cache_for_route(route_id)
+            self.stats_service.refresh_route_review_stats(route_id)
         return affected

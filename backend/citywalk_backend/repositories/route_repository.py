@@ -203,7 +203,7 @@ class RouteRepository:
             cursor.execute(sql, (route_id,))
             return cursor.fetchone()
 
-    def get_route_for_permission(self, route_id):
+    def get_route_for_permission(self, route_id, cursor=None):
         sql = """
             SELECT
                 `route_id`,
@@ -214,6 +214,9 @@ class RouteRepository:
             FROM `Route`
             WHERE `route_id` = %s
         """
+        if cursor is not None:
+            cursor.execute(sql, (route_id,))
+            return cursor.fetchone()
         with get_cursor() as cursor:
             cursor.execute(sql, (route_id,))
             return cursor.fetchone()

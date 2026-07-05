@@ -16,6 +16,15 @@ class StatsService:
     def refresh_route_stats_cache(self):
         self.stats_repository.refresh_route_stats_cache()
 
-    def refresh_route_stats_cache_for_route(self, route_id):
-        self.stats_repository.refresh_route_stats_cache_for_route(route_id)
+    def refresh_route_stats_cache_for_route(self, route_id, cursor=None):
+        self.stats_repository.refresh_route_stats_cache_for_route(route_id, cursor=cursor)
+
+    def increment_route_view_count(self, route_id, delta=1):
+        self.stats_repository.increment_route_view_count(route_id, delta=delta)
+
+    def increment_route_collect_count(self, route_id, delta=1):
+        self.stats_repository.increment_route_collect_count(route_id, delta=delta)
+
+    def refresh_route_review_stats(self, route_id):
+        self.stats_repository.refresh_route_review_stats(route_id)
 
