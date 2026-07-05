@@ -1,7 +1,6 @@
-import json
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (
     QColor,
     QFont,
@@ -11,7 +10,6 @@ from PyQt6.QtGui import (
     QPen,
     QPixmap,
 )
-from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from PyQt6.QtWidgets import (
     QButtonGroup,
     QDoubleSpinBox,
@@ -28,8 +26,6 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-
-from client.map.static_amap_provider import StaticAMapProvider
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PAPER_TEXTURE = PROJECT_ROOT / "client" / "resources" / "auth" / "paper_texture.png"
@@ -497,17 +493,13 @@ class DetailTabBar(QFrame):
 
 
 class MiniRouteMap(QWidget):
-    ANIM_DURATION = 20  # frames (~330ms at 60fps)
+    ANIM_DURATION = 48  # frames (~770ms at 60fps)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("routeDetailMiniMap")
         self.pois = []
         self.active_poi_id = None
-        self.static_provider = StaticAMapProvider()
-        self.static_pixmap = QPixmap()
-        self.static_error = ""
-        self._network = QNetworkAccessManager(self)
         self.setMinimumHeight(300)
 
         # Animation state
@@ -523,9 +515,6 @@ class MiniRouteMap(QWidget):
         self.pois = pois or []
         self.active_poi_id = self.pois[0]["poi_id"] if self.pois else None
         self._anim_prev_id = self.active_poi_id
-        self.static_pixmap = QPixmap()
-        self.static_error = ""
-        self._load_static_map()
         self.update()
 
     def focus_poi(self, poi_id):
@@ -556,25 +545,19 @@ class MiniRouteMap(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
 
-        # Always draw background — static-map mode draws map underneath + points on top
-        if not self.static_pixmap.isNull():
-            self._paint_static_map(painter, rect)
+        gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+        gradient.setColorAt(0, QColor("#f5f1e7"))
+        gradient.setColorAt(0.56, QColor("#e2dccb"))
+        gradient.setColorAt(1, QColor("#c9d4c7"))
+        painter.setBrush(gradient)
+        painter.setPen(QPen(QColor(111, 154, 130, 88), 1))
+        painter.drawRoundedRect(rect, 8, 8)
 
-        # ── Hand-drawn decorative background (only when no static map) ──
-        if self.static_pixmap.isNull():
-            gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
-            gradient.setColorAt(0, QColor("#fff6df"))
-            gradient.setColorAt(0.55, QColor("#dbc49a"))
-            gradient.setColorAt(1, QColor("#c6a372"))
-            painter.setBrush(gradient)
-            painter.setPen(QPen(QColor(154, 117, 71, 112), 1))
-            painter.drawRoundedRect(rect, 8, 8)
-
-            painter.setPen(QPen(QColor(87, 71, 51, 44), 1, Qt.PenStyle.DashLine))
-            for y in range(42, self.height(), 52):
-                painter.drawLine(24, y, self.width() - 24, y + 22)
-            for x in range(44, self.width(), 72):
-                painter.drawLine(x, 22, x - 18, self.height() - 24)
+        painter.setPen(QPen(QColor(111, 154, 130, 34), 1, Qt.PenStyle.DashLine))
+        for y in range(42, self.height(), 52):
+            painter.drawLine(24, y, self.width() - 24, y + 22)
+        for x in range(44, self.width(), 72):
+            painter.drawLine(x, 22, x - 18, self.height() - 24)
 
         # ── POI markers (handles both static-map and hand-drawn modes) ──
         self._paint_poi_markers(painter)
@@ -631,8 +614,6 @@ class MiniRouteMap(QWidget):
                 ),
             )
 
-        self._paint_static_error(painter, rect)
-
     def _points(self):
         if not self.pois:
             return []
@@ -652,74 +633,6 @@ class MiniRouteMap(QWidget):
             points.append((poi, QPointF(x, y)))
         return points
 
-    def _load_static_map(self):
-        url = self.static_provider.route_url(self.pois, size=(520, 360))
-        if not url:
-            self.static_error = "AMAP_WEB_SERVICE_KEY 未配置，或路线缺少有效经纬度。"
-            return
-        reply = self._network.get(QNetworkRequest(QUrl(url)))
-        reply.finished.connect(lambda reply=reply: self._static_map_loaded(reply))
-
-    def _static_map_loaded(self, reply):
-        data = reply.readAll()
-        error = reply.errorString() if reply.error() else ""
-        reply.deleteLater()
-        pixmap = QPixmap()
-        if pixmap.loadFromData(data):
-            self.static_pixmap = pixmap
-            self.static_error = ""
-            self.update()
-            return
-        self.static_error = self._static_error_text(bytes(data), error)
-        self.update()
-
-    def _static_error_text(self, data, network_error=""):
-        if network_error:
-            return f"高德静态图网络错误：{network_error}"
-        try:
-            payload = json.loads(data.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            return "高德静态图返回内容不是图片。"
-        info = payload.get("info") or "UNKNOWN_ERROR"
-        infocode = payload.get("infocode")
-        return f"高德静态图加载失败：{info}" + (f" ({infocode})" if infocode else "")
-
-    def _paint_static_error(self, painter, rect):
-        if not self.static_error:
-            return
-        box = QRectF(rect.left() + 14, rect.top() + 46, rect.width() - 28, 54)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(255, 250, 239, 226))
-        painter.drawRoundedRect(box, 8, 8)
-        painter.setPen(QColor("#6b3b18"))
-        font = QFont(self.font())
-        font.setPointSize(8)
-        painter.setFont(font)
-        painter.drawText(
-            box.adjusted(10, 6, -10, -6),
-            Qt.AlignmentFlag.AlignVCenter,
-            self.static_error,
-        )
-
-    def _paint_static_map(self, painter, rect):
-        path = QPainterPath()
-        path.addRoundedRect(rect, 8, 8)
-        painter.setClipPath(path)
-        scaled = self.static_pixmap.scaled(
-            self.size(),
-            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-            Qt.TransformationMode.SmoothTransformation,
-        )
-        painter.drawPixmap(
-            (self.width() - scaled.width()) // 2,
-            (self.height() - scaled.height()) // 2,
-            scaled,
-        )
-        painter.setClipping(False)
-        painter.setPen(QPen(QColor(154, 117, 71, 112), 1))
-        painter.drawRoundedRect(rect, 8, 8)
-
-
     def _paint_poi_markers(self, painter):
         """Draw animated POI markers (handles both static-map and hand-drawn modes)."""
         points = self._points()
@@ -727,35 +640,25 @@ class MiniRouteMap(QWidget):
             return
 
         progress = self._anim_progress()
-        prev_point = None
-        cur_point = None
+        self._paint_footstep_guide(painter, points, progress)
+
+        active_index = self._point_index(points, self.active_poi_id)
+        prev_index = self._point_index(points, self._anim_prev_id)
+        route_position = self._interpolated_route_position(active_index, prev_index, progress)
+        moving_point = self._point_at_route_position(points, route_position)
 
         for index, (poi, point) in enumerate(points, start=1):
             poi_id = poi.get("poi_id")
-            is_prev = poi_id == self._anim_prev_id
             is_cur = poi_id == self.active_poi_id
+            passed = (index - 1) <= route_position
+            radius = 9 if is_cur else 6.5
+            fill = QColor("#2F5D50") if is_cur else QColor("#6E9A82") if passed else QColor("#B7CDBD")
 
             if is_cur:
-                cur_point = point
-            if is_prev:
-                prev_point = point
-
-            # Determine radius and opacity
-            if progress < 1 and is_prev and is_cur != is_prev:
-                radius = 3 + (9 - 3) * (1 - progress)
-                alpha = int(255 * (1 - progress * 0.5))
-                fill = QColor(61, 79, 65, alpha)
-            elif progress < 1 and is_cur and is_cur != (poi_id == self._anim_prev_id if self._anim_prev_id else False):
-                radius = 6 + (9 - 6) * progress
-                alpha = int(255 * (0.5 + 0.5 * progress))
-                fill = QColor("#3D4F41")
-                glow_radius = radius + 4 * (1 - progress)
+                glow_radius = radius + 5 + (1 - min(1, progress)) * 2
                 painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor(61, 79, 65, int(60 * (1 - progress))))
+                painter.setBrush(QColor(47, 93, 80, 54))
                 painter.drawEllipse(point, glow_radius, glow_radius)
-            else:
-                radius = 9 if is_cur else 6
-                fill = QColor("#3D4F41") if is_cur else QColor("#8A5F35")
 
             painter.setBrush(fill)
             painter.setPen(QPen(QColor("#fff9ec"), 2 if is_cur else 1.2))
@@ -773,21 +676,74 @@ class MiniRouteMap(QWidget):
                 str(index),
             )
 
-        # ── Animated walking footstep ──
-        if progress < 1 and prev_point and cur_point and prev_point != cur_point:
+        if progress < 1 and moving_point is not None and active_index != prev_index:
             painter.setPen(Qt.PenStyle.NoPen)
-            foot_x = prev_point.x() + (cur_point.x() - prev_point.x()) * progress
-            foot_y = prev_point.y() + (cur_point.y() - prev_point.y()) * progress
-            painter.setBrush(QColor(61, 79, 65, int(100 * (1 - progress))))
-            painter.drawEllipse(QPointF(foot_x, foot_y), 8, 8)
-            painter.setBrush(QColor("#3D4F41"))
-            painter.drawEllipse(QPointF(foot_x, foot_y), 5, 5)
-            painter.setBrush(QColor("#A8D5A2"))
-            painter.drawEllipse(QPointF(foot_x, foot_y), 2.5, 2.5)
+            painter.setBrush(QColor(47, 93, 80, 70))
+            painter.drawEllipse(moving_point, 9, 9)
+            painter.setBrush(QColor("#2F5D50"))
+            painter.drawEllipse(moving_point, 5.5, 5.5)
+            painter.setBrush(QColor("#DDEDDD"))
+            painter.drawEllipse(moving_point, 2.4, 2.4)
+
+    def _paint_footstep_guide(self, painter, points, progress):
+        if len(points) < 2:
+            return
+
+        active_index = self._point_index(points, self.active_poi_id)
+        prev_index = self._point_index(points, self._anim_prev_id)
+        route_position = self._interpolated_route_position(active_index, prev_index, progress)
+
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(111, 154, 130, 82), 2.0, Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap))
+        for (_poi_a, start), (_poi_b, end) in zip(points, points[1:]):
+            painter.drawLine(start, end)
+
+        painter.setPen(QPen(QColor("#2F5D50"), 3.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        full_segments = int(route_position)
+        partial = route_position - full_segments
+        for index in range(min(full_segments, len(points) - 1)):
+            painter.drawLine(points[index][1], points[index + 1][1])
+
+        if 0 <= full_segments < len(points) - 1 and partial > 0:
+            start = points[full_segments][1]
+            end = points[full_segments + 1][1]
+            partial_end = QPointF(
+                start.x() + (end.x() - start.x()) * partial,
+                start.y() + (end.y() - start.y()) * partial,
+            )
+            painter.drawLine(start, partial_end)
+
+    def _point_index(self, points, poi_id):
+        for index, (poi, _point) in enumerate(points):
+            if poi.get("poi_id") == poi_id:
+                return index
+        return 0
+
+    def _interpolated_route_position(self, active_index, prev_index, progress):
+        if active_index == prev_index:
+            return float(active_index)
+        return prev_index + (active_index - prev_index) * progress
+
+    def _point_at_route_position(self, points, route_position):
+        if not points:
+            return None
+        if route_position <= 0:
+            return points[0][1]
+        if route_position >= len(points) - 1:
+            return points[-1][1]
+        start_index = int(route_position)
+        partial = route_position - start_index
+        start = points[start_index][1]
+        end = points[start_index + 1][1]
+        return QPointF(
+            start.x() + (end.x() - start.x()) * partial,
+            start.y() + (end.y() - start.y()) * partial,
+        )
 
 
 class LogbookCard(QFrame):
     selected = pyqtSignal(int)
+    HOVER_SELECT_DELAY_MS = 140
 
     def __init__(self, index, poi, parent=None):
         super().__init__(parent)
@@ -797,6 +753,10 @@ class LogbookCard(QFrame):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._hover_timer = QTimer(self)
+        self._hover_timer.setSingleShot(True)
+        self._hover_timer.setInterval(self.HOVER_SELECT_DELAY_MS)
+        self._hover_timer.timeout.connect(self._emit_hover_selection)
 
         number = QLabel(f"{index:02d}")
         number.setObjectName("routeLogbookNumber")
@@ -839,13 +799,23 @@ class LogbookCard(QFrame):
         layout.addWidget(story)
 
     def enterEvent(self, event):
-        self.selected.emit(self.poi_id)
+        if self.poi_id is not None:
+            self._hover_timer.start()
         super().enterEvent(event)
 
+    def leaveEvent(self, event):
+        self._hover_timer.stop()
+        super().leaveEvent(event)
+
     def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.button() == Qt.MouseButton.LeftButton and self.poi_id is not None:
+            self._hover_timer.stop()
             self.selected.emit(self.poi_id)
         super().mousePressEvent(event)
+
+    def _emit_hover_selection(self):
+        if self.poi_id is not None and self.underMouse():
+            self.selected.emit(self.poi_id)
 
     def _walk_text(self, poi):
         distance = float(poi.get("segment_distance") or 0)
