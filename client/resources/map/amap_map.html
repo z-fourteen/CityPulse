@@ -415,14 +415,83 @@
       selectedPointMarkers = [];
     }
 
+    function textValue(value) {
+      return String(value || "").trim();
+    }
+
+    function isWeakPlaceName(name, addressComponent) {
+      const value = textValue(name);
+      if (!value) {
+        return true;
+      }
+      const street = textValue(addressComponent && addressComponent.street);
+      const streetNumber = textValue(addressComponent && addressComponent.streetNumber);
+      if (value === street || value === streetNumber || value === `${street}${streetNumber}`) {
+        return true;
+      }
+      if (/^[\d\s.,，。-]+$/.test(value) || /^[\dA-Za-z-]+号?$/.test(value)) {
+        return true;
+      }
+      return /(?:路|街|大道|道|巷|胡同|弄|公路|高速|街道)(?:\d+号?)?$/.test(value);
+    }
+
+    function stripKnownAddressPrefix(address, addressComponent) {
+      let rest = textValue(address);
+      const prefixParts = [
+        addressComponent && addressComponent.province,
+        addressComponent && addressComponent.city,
+        addressComponent && addressComponent.district,
+        addressComponent && addressComponent.township,
+        addressComponent && addressComponent.street,
+        addressComponent && addressComponent.streetNumber,
+      ].map(textValue).filter(Boolean);
+      prefixParts.forEach((part) => {
+        if (rest.startsWith(part)) {
+          rest = rest.slice(part.length);
+        }
+      });
+      return rest.replace(/^[,，、\s-]+/, "").trim();
+    }
+
+    function fallbackMapClickName(addressComponent) {
+      const street = textValue(addressComponent && addressComponent.street);
+      const district = textValue(addressComponent && addressComponent.district);
+      const city = textValue(addressComponent && (addressComponent.city || addressComponent.province));
+      if (street) {
+        return `${street}附近选点`;
+      }
+      if (district) {
+        return `${district}地图选点`;
+      }
+      if (city) {
+        return `${city}地图选点`;
+      }
+      return "地图选点";
+    }
+
+    function pickMapClickPlaceName(regeocode, fallbackPoint) {
+      const addressComponent = (regeocode && regeocode.addressComponent) || {};
+      const poiName =
+        (Array.isArray(regeocode && regeocode.pois) && regeocode.pois[0] && regeocode.pois[0].name) ||
+        (Array.isArray(regeocode && regeocode.aois) && regeocode.aois[0] && regeocode.aois[0].name) ||
+        "";
+      if (!isWeakPlaceName(poiName, addressComponent)) {
+        return poiName;
+      }
+      const extracted = stripKnownAddressPrefix(
+        (regeocode && regeocode.formattedAddress) || fallbackPoint.address,
+        addressComponent
+      );
+      if (!isWeakPlaceName(extracted, addressComponent)) {
+        return extracted;
+      }
+      return fallbackMapClickName(addressComponent);
+    }
+
     function buildMapClickCandidate(lnglat, addressComponent) {
       const lng = Number(lnglat.lng);
       const lat = Number(lnglat.lat);
       const city = (addressComponent && (addressComponent.city || addressComponent.province)) || "";
-      const streetName = [
-        addressComponent && addressComponent.street,
-        addressComponent && addressComponent.streetNumber,
-      ].filter(Boolean).join("");
       const addressParts = [
         addressComponent && addressComponent.province,
         addressComponent && addressComponent.city,
@@ -432,7 +501,7 @@
         addressComponent && addressComponent.streetNumber,
       ].filter(Boolean);
       const address = addressParts.length ? addressParts.join("") : `${lng.toFixed(6)}, ${lat.toFixed(6)}`;
-      const name = streetName || address || "地图选点";
+      const name = "地图选点";
       return {
         marker_key: `mapclick:${lat}:${lng}`,
         poi_name: name,
@@ -441,6 +510,11 @@
         latitude: lat,
         longitude: lng,
         city_name: city,
+        province_name: addressComponent && addressComponent.province,
+        district_name: addressComponent && addressComponent.district,
+        township_name: addressComponent && addressComponent.township,
+        street_name: addressComponent && addressComponent.street,
+        street_number: addressComponent && addressComponent.streetNumber,
         category_name: "用户发现",
         description: address,
         image_url: null,
@@ -463,20 +537,12 @@
             return;
           }
           const regeocode = result.regeocode;
-          const poiName =
-            (Array.isArray(regeocode.pois) && regeocode.pois[0] && regeocode.pois[0].name) ||
-            (Array.isArray(regeocode.aois) && regeocode.aois[0] && regeocode.aois[0].name) ||
-            "";
           const point = buildMapClickCandidate(event.lnglat, regeocode.addressComponent);
-          if (poiName) {
-            point.poi_name = poiName;
-            point.display_name = poiName;
-            point.description = poiName;
-          } else if (regeocode.formattedAddress) {
-            point.poi_name = point.poi_name || regeocode.formattedAddress;
-            point.display_name = point.poi_name;
-            point.description = regeocode.formattedAddress;
-          }
+          const placeName = pickMapClickPlaceName(regeocode, point);
+          point.poi_name = placeName;
+          point.display_name = placeName;
+          point.address = regeocode.formattedAddress || point.address;
+          point.description = point.address;
           notifySelected(point);
         });
       });

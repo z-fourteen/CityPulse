@@ -1,4 +1,5 @@
 import math
+import re
 import shutil
 import time
 from pathlib import Path
@@ -80,6 +81,68 @@ def _normalized_poi_with_coordinates(poi):
     normalized["latitude"] = latitude
     normalized["longitude"] = longitude
     normalized["_has_valid_coordinates"] = latitude is not None and longitude is not None
+    return normalized
+
+
+def _clean_text(value):
+    return str(value or "").strip()
+
+
+def _is_weak_mapclick_name(name, poi):
+    value = _clean_text(name)
+    if not value:
+        return True
+    street = _clean_text(poi.get("street_name"))
+    street_number = _clean_text(poi.get("street_number"))
+    if value in {street, street_number, f"{street}{street_number}"}:
+        return True
+    if re.fullmatch(r"[\d\s.,，。-]+", value) or re.fullmatch(r"[\dA-Za-z-]+号?", value):
+        return True
+    return bool(re.search(r"(路|街|大道|道|巷|胡同|弄|公路|高速|街道)(\d+号?)?$", value))
+
+
+def _extract_mapclick_name_from_address(poi):
+    rest = _clean_text(poi.get("address") or poi.get("description"))
+    if not rest:
+        return ""
+    parts = [
+        poi.get("province_name"),
+        poi.get("city_name"),
+        poi.get("district_name"),
+        poi.get("township_name"),
+        poi.get("street_name"),
+        poi.get("street_number"),
+    ]
+    for part in (_clean_text(part) for part in parts):
+        if part and rest.startswith(part):
+            rest = rest[len(part):]
+    rest = re.sub(r"^[,，、\s-]+", "", rest).strip()
+    return "" if _is_weak_mapclick_name(rest, poi) else rest
+
+
+def _fallback_mapclick_name(poi):
+    street = _clean_text(poi.get("street_name"))
+    district = _clean_text(poi.get("district_name"))
+    city = _clean_text(poi.get("city_name"))
+    if street:
+        return f"{street}附近选点"
+    if district:
+        return f"{district}地图选点"
+    if city:
+        return f"{city}地图选点"
+    return "地图选点"
+
+
+def _normalize_mapclick_poi_name(poi):
+    normalized = dict(poi or {})
+    marker_key = _clean_text(normalized.get("marker_key"))
+    if not marker_key.startswith("mapclick:"):
+        return normalized
+    current_name = normalized.get("poi_name") or normalized.get("display_name")
+    if _is_weak_mapclick_name(current_name, normalized):
+        current_name = _extract_mapclick_name_from_address(normalized) or _fallback_mapclick_name(normalized)
+    normalized["poi_name"] = current_name
+    normalized["display_name"] = current_name
     return normalized
 
 
@@ -970,6 +1033,7 @@ class PublishRoutePage(PublishPaperCanvas):
         self.cover_file = str(PROJECT_ROOT / cover_path.lstrip("/"))
 
     def _add_poi(self, poi):
+        poi = _normalize_mapclick_poi_name(poi)
         selected_index = self._selected_poi_index(poi)
         if selected_index >= 0:
             selected = self.selected_pois.pop(selected_index)
@@ -1008,7 +1072,7 @@ class PublishRoutePage(PublishPaperCanvas):
         )
 
     def _ensure_selected_poi(self, poi):
-        normalized = dict(poi)
+        normalized = _normalize_mapclick_poi_name(poi)
         if normalized.get("poi_id"):
             normalized["marker_key"] = normalized.get("marker_key") or f"poi:{normalized['poi_id']}"
             return normalized
