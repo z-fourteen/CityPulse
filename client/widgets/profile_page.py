@@ -927,7 +927,7 @@ class FootprintsPage(QWidget):
 
     def refresh(self):
         try:
-            routes = self.route_service.list_created_routes(self.current_user["user_id"], published_only=False)
+            routes = self.route_service.list_created_routes(self.current_user["user_id"], published_only=True)
         except Exception as exc:
             QMessageBox.critical(self, "足迹加载失败", str(exc))
             routes = []
@@ -1048,10 +1048,9 @@ class ProfilePage(ProfilePaperCanvas):
 
     def ensure_loaded(self, force=False):
         current_index = self.stack.currentIndex()
+        self.footprints.ensure_loaded(force=force)
         if current_index == 0:
             self.collections.ensure_loaded(force=force)
-        else:
-            self.footprints.ensure_loaded(force=force)
         self._loaded = True
 
     def mark_collections_dirty(self):
@@ -1069,9 +1068,7 @@ class ProfilePage(ProfilePaperCanvas):
         self._update_header_stats()
 
     def _update_header_stats(self):
-        city_count = max(self.collection_stats[0], self.footprint_stats[0])
-        hour_count = max(self.collection_stats[1], self.footprint_stats[1])
-        poi_count = max(self.collection_stats[2], self.footprint_stats[2])
+        city_count, hour_count, poi_count = self.footprint_stats
         self.header.set_stats(city_count, hour_count, poi_count)
 
     def _show_avatar_menu(self):
