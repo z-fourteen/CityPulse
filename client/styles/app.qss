@@ -278,7 +278,7 @@ QWidget#routeDetailContent {
 }
 
 QScrollArea#routeDetailScroll,
-QScrollArea#routeDetailScroll QWidget {
+QWidget#routeDetailContent {
     background: transparent;
     border: none;
 }
@@ -490,18 +490,57 @@ QLabel#routeDetailEmptyText {
     padding: 18px;
 }
 
+QWidget#routeCommentsSection {
+    background: transparent;
+}
+
+QLabel#routeCommentsTitle {
+    color: #252b22;
+    font-size: 22px;
+    font-weight: 900;
+}
+
+QLabel#routeCommentsHint {
+    color: #665D52;
+    font-size: 13px;
+    font-weight: 700;
+}
+
 QFrame#routeCommentForm {
-    background: rgba(255, 253, 248, 182);
-    border: 1px solid rgba(214, 197, 170, 170);
+    background: rgba(255, 253, 248, 245);
+    border: 1px solid rgba(154, 117, 71, 190);
     border-radius: 8px;
 }
 
+QFrame#routeCommentListPanel {
+    background: rgba(255, 253, 248, 218);
+    border: 1px solid rgba(184, 155, 114, 170);
+    border-radius: 8px;
+}
+
+QLabel#routeCommentPanelTitle {
+    color: #2C251E;
+    font-size: 16px;
+    font-weight: 900;
+}
+
+QLabel#routeCommentFieldLabel {
+    color: #6B6055;
+    font-size: 13px;
+    font-weight: 800;
+}
+
 QTextEdit#routeCommentInput {
-    background: rgba(255, 255, 255, 198);
+    background: rgba(255, 255, 255, 226);
     border: 1px solid rgba(176, 158, 133, 150);
     border-radius: 8px;
     color: #2C251E;
     padding: 9px;
+}
+
+QTextEdit#routeCommentInput:focus {
+    background: #fffefa;
+    border: 2px solid #944717;
 }
 
 QDoubleSpinBox#routeRatingInput {
@@ -511,11 +550,12 @@ QDoubleSpinBox#routeRatingInput {
 
 QPushButton#routeCommentSubmit {
     background: #944717;
-    border: 2px solid rgba(255, 250, 239, 190);
+    border: 1px solid #853f14;
     border-radius: 19px;
     color: #fffaf3;
     font-weight: 900;
-    padding: 9px 16px;
+    min-width: 92px;
+    padding: 9px 18px;
 }
 
 QPushButton#routeCommentSubmit:hover {
@@ -523,21 +563,39 @@ QPushButton#routeCommentSubmit:hover {
     border-color: #D6B16B;
 }
 
-QScrollArea#routeCommentsScroll,
-QScrollArea#routeCommentsScroll QWidget {
+QPushButton#routeCommentSubmit:pressed {
+    background: #71320d;
+    border-color: #622a0a;
+}
+
+QPushButton#routeCommentSubmit:disabled {
+    background: #c4ad98;
+    border-color: #c4ad98;
+    color: #fffaf3;
+}
+
+QLabel#routeCommentValidation {
+    color: #944717;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+QScrollArea#routeCommentsScroll {
     background: transparent;
     border: none;
 }
 
 QFrame#routeStampCommentCard,
 QFrame#routeStampCommentCardAlt {
-    background: rgba(255, 247, 232, 222);
-    border: 1px solid rgba(194, 169, 130, 170);
-    border-radius: 7px;
+    background: rgba(255, 253, 248, 232);
+    border: 1px solid rgba(194, 169, 130, 190);
+    border-left: 4px solid rgba(138, 95, 53, 170);
+    border-radius: 8px;
 }
 
 QFrame#routeStampCommentCardAlt {
-    background: rgba(255, 252, 242, 218);
+    background: rgba(255, 249, 239, 226);
+    border-left-color: rgba(61, 79, 65, 150);
 }
 
 QLabel#routeCommentName {

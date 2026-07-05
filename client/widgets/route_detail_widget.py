@@ -478,7 +478,7 @@ class DetailTabBar(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(6)
-        for index, label in enumerate(("漫游路书", "街头碎念")):
+        for index, label in enumerate(("漫游路书", "路线评价")):
             button = QPushButton(label)
             button.setObjectName("routeDetailTabButton")
             button.setCheckable(True)
@@ -863,7 +863,7 @@ class LogbookCard(QFrame):
         note = (
             poi.get("note")
             or poi.get("description")
-            or "这里还没有写下碎念，适合留给下一次路过时补上。"
+            or "这里还没有补充说明，适合留给下一次路过时补上。"
         )
         story = QLabel(f"“{note}”")
         story.setObjectName("routeLogbookStory")
@@ -1078,6 +1078,17 @@ class CommentsSection(QWidget):
         self.cards_layout.setContentsMargins(4, 4, 4, 4)
         self.cards_layout.setSpacing(12)
 
+        title = QLabel("路线评价")
+        title.setObjectName("routeCommentsTitle")
+        hint = QLabel("查看其他用户的路线反馈，也可以补充你的评分、提醒或建议。")
+        hint.setObjectName("routeCommentsHint")
+        hint.setWordWrap(True)
+        heading = QVBoxLayout()
+        heading.setContentsMargins(0, 0, 0, 0)
+        heading.setSpacing(4)
+        heading.addWidget(title)
+        heading.addWidget(hint)
+
         scroll = QScrollArea()
         scroll.setObjectName("routeCommentsScroll")
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -1092,10 +1103,10 @@ class CommentsSection(QWidget):
 
         self.comment_input = QTextEdit()
         self.comment_input.setObjectName("routeCommentInput")
-        self.comment_input.setPlaceholderText("写下这段城市漫游给你的感受...")
+        self.comment_input.setPlaceholderText("写下你对这条路线的评价、提醒或建议...")
         self.comment_input.setFixedHeight(84)
 
-        self.submit_button = QPushButton("盖上邮戳")
+        self.submit_button = QPushButton("提交评价")
         self.submit_button.setObjectName("routeCommentSubmit")
         self.submit_button.clicked.connect(self._submit)
 
@@ -1103,30 +1114,57 @@ class CommentsSection(QWidget):
         form.setObjectName("routeCommentForm")
         form_header = QHBoxLayout()
         form_header.setContentsMargins(0, 0, 0, 0)
-        form_header.addWidget(QLabel("评分"))
+        form_title = QLabel("写评价")
+        form_title.setObjectName("routeCommentPanelTitle")
+        rating_label = QLabel("评分")
+        rating_label.setObjectName("routeCommentFieldLabel")
+        form_header.addWidget(form_title)
+        form_header.addSpacing(12)
+        form_header.addWidget(rating_label)
         form_header.addWidget(self.rating_input)
         form_header.addStretch()
         form_header.addWidget(self.submit_button)
+        self.validation_hint = QLabel("")
+        self.validation_hint.setObjectName("routeCommentValidation")
+        self.validation_hint.hide()
         form_layout = QVBoxLayout(form)
         form_layout.setContentsMargins(14, 12, 14, 14)
         form_layout.setSpacing(10)
         form_layout.addLayout(form_header)
         form_layout.addWidget(self.comment_input)
+        form_layout.addWidget(self.validation_hint)
+
+        list_panel = QFrame()
+        list_panel.setObjectName("routeCommentListPanel")
+        list_header = QHBoxLayout()
+        list_header.setContentsMargins(0, 0, 0, 0)
+        self.list_title = QLabel("全部评价")
+        self.list_title.setObjectName("routeCommentPanelTitle")
+        list_header.addWidget(self.list_title)
+        list_header.addStretch()
+        list_layout = QVBoxLayout(list_panel)
+        list_layout.setContentsMargins(14, 12, 14, 14)
+        list_layout.setSpacing(10)
+        list_layout.addLayout(list_header)
+        list_layout.addWidget(scroll, 1)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(14)
+        layout.setSpacing(16)
+        layout.addLayout(heading)
         layout.addWidget(form)
-        layout.addWidget(scroll, 1)
+        layout.addWidget(list_panel, 1)
 
     def set_reviews(self, reviews):
+        count = len(reviews or [])
+        self.list_title.setText(f"全部评价 · {count}条" if count else "全部评价")
         while self.cards_layout.count():
             item = self.cards_layout.takeAt(0)
             widget = item.widget()
             if widget:
                 widget.deleteLater()
         if not reviews:
-            empty = QLabel("还没有街头碎念。你可以成为第一个把感受贴上来的人。")
+            empty = QLabel("还没有路线评价。你可以成为第一个评价这条路线的人。")
             empty.setObjectName("routeDetailEmptyText")
             empty.setWordWrap(True)
             self.cards_layout.addWidget(empty)
@@ -1141,9 +1179,14 @@ class CommentsSection(QWidget):
         self.comment_input.setEnabled(enabled)
 
     def _submit(self):
-        self.review_submitted.emit(
-            self.rating_input.value(), self.comment_input.toPlainText().strip()
-        )
+        comment = self.comment_input.toPlainText().strip()
+        if not comment:
+            self.validation_hint.setText("请先填写评价内容。")
+            self.validation_hint.show()
+            self.comment_input.setFocus()
+            return
+        self.validation_hint.hide()
+        self.review_submitted.emit(self.rating_input.value(), comment)
 
 
 class RouteDetailWidget(RouteDetailPaper):

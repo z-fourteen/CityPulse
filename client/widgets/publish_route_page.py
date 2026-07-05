@@ -765,7 +765,7 @@ class PublishRoutePage(PublishPaperCanvas):
 
         header = QLabel("发布路线")
         header.setObjectName("publishPageTitle")
-        subtitle = QLabel("一边串联地图上的地点，一边写下街角的碎念。发布后将进入管理员审核。")
+        subtitle = QLabel("一边串联地图上的地点，一边写下路线评价。发布后将进入管理员审核。")
         subtitle.setObjectName("publishHintText")
         subtitle.setWordWrap(True)
 
