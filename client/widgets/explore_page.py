@@ -331,6 +331,7 @@ class ExploreMapStage(QWidget):
 
 class ExplorePage(QWidget):
     home_requested = pyqtSignal()
+    collection_changed = pyqtSignal()
 
     def __init__(self, current_user, parent=None, auto_load=True):
         super().__init__(parent)
@@ -620,6 +621,7 @@ class ExplorePage(QWidget):
             else:
                 self.collection_service.collect_route(self.current_user["user_id"], self.current_route_id)
                 QMessageBox.information(self, "收藏", "已收藏这条路线。")
+            self.collection_changed.emit()
             self._map_dirty = True
             self._refresh_current_route()
         except Exception as exc:

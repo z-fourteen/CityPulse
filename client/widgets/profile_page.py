@@ -1047,8 +1047,6 @@ class ProfilePage(ProfilePaperCanvas):
             self.footprints.ensure_loaded()
 
     def ensure_loaded(self, force=False):
-        if self._loaded and not force:
-            return
         current_index = self.stack.currentIndex()
         if current_index == 0:
             self.collections.ensure_loaded(force=force)

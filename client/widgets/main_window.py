@@ -140,6 +140,13 @@ class MainWindow(QMainWindow):
         self.profile_page.mark_footprints_dirty()
         self.statusBar().showMessage(f"路线 #{route_id} 已提交审核", 2400)
 
+    def _route_collection_changed(self):
+        if self.profile_page is None:
+            return
+        self.profile_page.mark_collections_dirty()
+        if self.stack.currentIndex() == self.profile_index:
+            self.profile_page.ensure_loaded()
+
     def _load_visible_home_page(self):
         if self.home_page is not None:
             self.home_page.ensure_loaded()
@@ -185,6 +192,7 @@ class MainWindow(QMainWindow):
         self.explore_page.home_requested.connect(
             lambda: self.switch_page(self.home_index)
         )
+        self.explore_page.collection_changed.connect(self._route_collection_changed)
         self._replace_page(self.explore_index, self.explore_page)
         self.explore_page.ensure_loaded()
 
