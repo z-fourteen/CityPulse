@@ -85,6 +85,7 @@ class ExploreMapView(QWidget):
             normalized["marker_type"] = "pulse"
         normalized["heat_percent"] = heat
         normalized["route_count"] = route_count
+        normalized["marker_key"] = normalized.get("marker_key") or self._marker_key(normalized)
         normalized["marker_size"] = self._marker_size(heat, route_count)
         normalized["marker_level"] = self._marker_level(heat)
         normalized["marker_label"] = (
@@ -100,10 +101,18 @@ class ExploreMapView(QWidget):
         except (TypeError, ValueError):
             return default
 
+    def _marker_key(self, point):
+        if point.get("poi_id") is not None:
+            return f"poi:{point['poi_id']}"
+        return (
+            f"point:{point.get('poi_name') or point.get('display_name') or 'corner'}:"
+            f"{point.get('latitude')}:{point.get('longitude')}"
+        )
+
     def _marker_size(self, heat, route_count):
         if self._heat_mode == "hidden":
-            return 10 + max(0, min(2, 4 - route_count))
-        return 10 + min(6, max(0, heat) // 18)
+            return 12 + max(0, min(3, 4 - route_count))
+        return 13 + min(10, max(0, heat) // 10)
 
     def _marker_level(self, heat):
         if heat >= 78:

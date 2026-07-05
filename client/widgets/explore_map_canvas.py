@@ -87,7 +87,7 @@ class ExploreMapCanvas(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             point = self._hit_test(event.position())
             if point:
-                self.selected_poi_id = point["poi_id"]
+                self.selected_poi_id = self._point_key(point)
                 self.point_selected.emit(point)
                 self.update()
                 return
@@ -104,7 +104,7 @@ class ExploreMapCanvas(QWidget):
             return
 
         point = self._hit_test(event.position())
-        next_hover = point["poi_id"] if point else None
+        next_hover = self._point_key(point) if point else None
         if next_hover != self._hover_poi_id:
             self._hover_poi_id = next_hover
             self.setCursor(Qt.CursorShape.PointingHandCursor if point else Qt.CursorShape.ArrowCursor)
@@ -176,9 +176,9 @@ class ExploreMapCanvas(QWidget):
             return
 
         projected = []
-        lookup = {point["poi_id"]: self._screen_points.get(point["poi_id"]) for point in self.points}
+        lookup = {self._point_key(point): self._screen_points.get(self._point_key(point)) for point in self.points}
         for point in self.route_points:
-            pos = lookup.get(point.get("poi_id"))
+            pos = lookup.get(self._point_key(point))
             if pos is None:
                 pos = self._project(point)
             projected.append(pos)
@@ -200,23 +200,26 @@ class ExploreMapCanvas(QWidget):
 
         ordered = sorted(self.points, key=lambda item: item.get("score", 0))
         for point in ordered:
-            pos = self._screen_points.get(point["poi_id"])
+            point_key = self._point_key(point)
+            pos = self._screen_points.get(point_key)
             if pos is None:
                 continue
 
             score = float(point.get("score") or 0)
             hidden = bool(point.get("is_hidden"))
-            selected = point["poi_id"] == self.selected_poi_id
-            hovered = point["poi_id"] == self._hover_poi_id
+            selected = point_key == self.selected_poi_id
+            hovered = point_key == self._hover_poi_id
 
             if self.heat_mode == "hidden":
-                radius = 3.9 + min(1.4, max(0, 4 - point.get("route_count", 0)) * 0.35)
-                fill = QColor("#9fb2a8" if hidden else "#b9c7c0")
-                ring = QColor(193, 204, 198, 88 if hidden else 54)
+                radius = 5.2 + min(1.6, max(0, 4 - point.get("route_count", 0)) * 0.35)
+                fill = QColor("#7f9a8a" if hidden else "#aab9ad")
+                ring = QColor(127, 154, 138, 98 if hidden else 58)
             else:
-                radius = 4.1 + min(1.2, score / 120)
-                fill = QColor("#b5c4bc")
-                ring = QColor(189, 200, 194, 52)
+                heat = int(point.get("heat_percent") or 0)
+                radius = 5.8 + min(4.8, heat / 18)
+                fill = QColor("#944717" if heat >= 78 else "#b9873e" if heat >= 42 else "#7f9a8a")
+                ring = QColor(fill)
+                ring.setAlpha(72)
 
             if selected or hovered:
                 radius += 1.8
@@ -226,15 +229,15 @@ class ExploreMapCanvas(QWidget):
             painter.setPen(QPen(ring, 1.4))
             painter.drawEllipse(pos, ring_radius, ring_radius)
 
-            fill.setAlpha(188 if self.heat_mode == "hot" else 214)
+            fill.setAlpha(220 if self.heat_mode == "hot" else 206)
             painter.setBrush(fill)
-            painter.setPen(QPen(QColor(242, 247, 243, 210), 0.95))
+            painter.setPen(QPen(QColor("#fff8e8"), 1.35))
             painter.drawEllipse(pos, radius, radius)
 
             if selected:
-                painter.setPen(QPen(QColor("#6f877a"), 1.6))
+                painter.setPen(QPen(QColor("#2f5d50"), 2.0))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawEllipse(pos, radius + 3.4, radius + 3.4)
+                painter.drawEllipse(pos, radius + 4.2, radius + 4.2)
 
             if hovered or selected:
                 label = painter.fontMetrics().elidedText(point["poi_name"], Qt.TextElideMode.ElideRight, 118)
@@ -275,7 +278,14 @@ class ExploreMapCanvas(QWidget):
         painter.drawText(rect.adjusted(14, 9, -14, -9), Qt.AlignmentFlag.AlignVCenter, text)
 
     def _project_all_points(self):
-        return {point["poi_id"]: self._project(point) for point in self.points}
+        return {self._point_key(point): self._project(point) for point in self.points}
+
+    def _point_key(self, point):
+        if point.get("marker_key"):
+            return str(point["marker_key"])
+        if point.get("poi_id") is not None:
+            return f"poi:{point['poi_id']}"
+        return f"point:{point.get('poi_name') or point.get('display_name') or 'corner'}:{point.get('latitude')}:{point.get('longitude')}"
 
     def _project(self, point):
         all_points = self.points or [point]
@@ -305,7 +315,7 @@ class ExploreMapCanvas(QWidget):
     def _hit_test(self, pos):
         target = QPointF(pos)
         for point in sorted(self.points, key=lambda item: item.get("score", 0), reverse=True):
-            screen = self._screen_points.get(point["poi_id"])
+            screen = self._screen_points.get(self._point_key(point))
             if screen is None:
                 continue
             if self.heat_mode == "hidden":

@@ -1333,43 +1333,43 @@ QWidget#exploreMapCanvas {
 }
 
 QFrame#moodFilterBar {
-    background: rgba(255, 250, 239, 202);
-    border: 1px solid rgba(151, 112, 66, 138);
+    background: rgba(255, 252, 243, 224);
+    border: 1px solid rgba(127, 154, 138, 132);
     border-radius: 22px;
 }
 
 QToolButton#moodChip {
-    background: rgba(255, 255, 255, 92);
-    border: 1px solid rgba(151, 112, 66, 96);
+    background: rgba(255, 255, 255, 112);
+    border: 1px solid rgba(127, 154, 138, 108);
     border-radius: 15px;
-    color: #45382b;
+    color: #34483e;
     font-size: 13px;
     font-weight: 800;
     padding: 6px 12px;
 }
 
 QToolButton#moodChip:hover {
-    background: rgba(255, 255, 255, 156);
-    border-color: #8a7046;
+    background: rgba(255, 255, 255, 176);
+    border-color: #2f5d50;
 }
 
 QToolButton#moodChip:checked {
-    background: #944717;
-    border-color: #71320d;
+    background: #2f5d50;
+    border-color: #264b41;
     color: #fff8e8;
 }
 
 QFrame#heatModePanel {
-    background: rgba(92, 63, 35, 200);
-    border: 1px solid rgba(228, 190, 118, 180);
+    background: rgba(47, 68, 58, 214);
+    border: 1px solid rgba(255, 248, 232, 112);
     border-radius: 18px;
 }
 
 QPushButton#mapRoundButton {
-    background: #8a5f35;
-    border: 1px solid #d6b16b;
+    background: #2f5d50;
+    border: 1px solid #b9d0c4;
     border-radius: 17px;
-    color: #fff2c7;
+    color: #fff8e8;
     font-size: 16px;
     font-weight: 900;
     min-width: 34px;
@@ -1380,38 +1380,38 @@ QPushButton#mapRoundButton {
 }
 
 QPushButton#mapRoundButton:hover {
-    background: #9b7042;
+    background: #3b7162;
 }
 
 QToolButton#heatModeButton {
-    background: rgba(255, 244, 214, 52);
-    border: 1px solid rgba(231, 197, 128, 116);
+    background: rgba(255, 248, 232, 42);
+    border: 1px solid rgba(255, 248, 232, 90);
     border-radius: 12px;
-    color: #f9e8bd;
+    color: #f5ebdc;
     font-size: 12px;
     font-weight: 800;
     padding: 8px 10px;
 }
 
 QToolButton#heatModeButton:hover {
-    background: rgba(255, 244, 214, 82);
+    background: rgba(255, 248, 232, 76);
 }
 
 QToolButton#heatModeButton:checked {
-    background: #d3ac65;
-    border-color: #f1d899;
-    color: #3b2818;
+    background: #b9873e;
+    border-color: #fff2c7;
+    color: #fff8e8;
 }
 
 QFrame#placeBottomSheet {
-    background: rgba(255, 250, 239, 214);
-    border: 1px solid rgba(154, 117, 71, 148);
+    background: rgba(255, 252, 243, 226);
+    border: 1px solid rgba(127, 154, 138, 138);
     border-radius: 18px;
 }
 
 QLabel#placeImage {
-    background: #c8b58d;
-    border: 1px solid rgba(116, 82, 45, 90);
+    background: #d2c29d;
+    border: 1px solid rgba(127, 154, 138, 112);
     border-radius: 10px;
 }
 
@@ -1428,8 +1428,8 @@ QLabel#placeTags {
 }
 
 QPushButton#footstepRouteButton {
-    background: #944717;
-    border: 1px solid #7b3810;
+    background: #2f5d50;
+    border: 1px solid #254b40;
     border-radius: 15px;
     color: #fff8ed;
     font-weight: 800;
@@ -1437,7 +1437,7 @@ QPushButton#footstepRouteButton {
 }
 
 QPushButton#footstepRouteButton:hover {
-    background: #843d13;
+    background: #3b7162;
 }
 
 QPushButton#footstepRouteButton:disabled {

@@ -43,10 +43,10 @@ class MoodFilterBar(QFrame):
 
     MOODS = [
         ("all", "全部"),
-        ("architecture", "老建筑"),
-        ("coffee", "咖啡香"),
-        ("shade", "树荫道"),
-        ("street", "烟火气"),
+        ("culture", "建筑人文"),
+        ("coffee", "书店咖啡"),
+        ("green", "公园绿地"),
+        ("food", "街巷餐饮"),
     ]
 
     def __init__(self, parent=None):
@@ -213,7 +213,7 @@ class PlaceBottomSheet(QFrame):
         self.name.setText(point.get("display_name") or point.get("poi_name", "城市角落"))
         heat = int(point.get("heat_percent") or 0)
         tags = point.get("tags") or []
-        self.tags.setText(" ｜ ".join(tags + [f"热议度 {heat}%"]))
+        self.tags.setText(" | ".join(tags + [f"热度 {heat}%"]))
         self.route_button.setEnabled(bool(point.get("related_routes")))
 
         pixmap = QPixmap()
@@ -475,10 +475,14 @@ class ExplorePage(QWidget):
                         "route_count": 0,
                         "score": 0.0,
                         "related_routes": None,
+                        "theme_names": [],
                     },
                 )
                 point["route_count"] += 1
                 point["score"] += float(route.get("popularity_score") or 0)
+                theme_name = route.get("theme_name")
+                if theme_name and theme_name not in point["theme_names"]:
+                    point["theme_names"].append(theme_name)
 
         max_score = max([point["score"] for point in by_poi.values()] or [0])
         for point in by_poi.values():
@@ -487,21 +491,10 @@ class ExplorePage(QWidget):
                 max_score,
             )
             point["is_hidden"] = point["route_count"] <= 1 and point["heat_percent"] < 78
+            point["place_type"] = self._place_type_for_point(point)
             point["tags"] = self._tags_for_point(point)
             point["display_name"] = self._display_name(point)
         self.points = list(by_poi.values())
-
-    def _tags_for_point(self, point):
-        category = point.get("category_name") or "城市角落"
-        if self._mood_for_point(point) == "architecture":
-            mood = "法式复古" if "上海" in point.get("city_name", "") else "历史肌理"
-        elif self._mood_for_point(point) == "shade":
-            mood = "适合慢走"
-        elif self._mood_for_point(point) == "street":
-            mood = "烟火正浓"
-        else:
-            mood = "极其安静" if point.get("is_hidden") else "漫游者热议"
-        return [f"#{category}", f"#{mood}"]
 
     def _display_name(self, point):
         name = point.get("poi_name", "城市角落")
@@ -509,26 +502,37 @@ class ExplorePage(QWidget):
             return f"{name} · 小众宝藏"
         return f"{name} · 城市脉搏"
 
-    def _mood_for_point(self, point):
-        text = " ".join(
-            str(point.get(key) or "")
-            for key in ("poi_name", "category_name", "description", "address")
-        )
-        if any(token in text for token in ("建筑", "古建", "纪念", "会址", "大楼", "故宫")):
-            return "architecture"
-        if any(token in text for token in ("咖啡", "书店", "文艺", "创意", "田子坊")):
+    def _place_type_for_point(self, point):
+        fields = ("poi_name", "category_name", "description", "address", "theme_name")
+        text = " ".join(str(point.get(field) or "") for field in fields)
+        text = f"{text} {' '.join(str(theme) for theme in point.get('theme_names') or [])}"
+        if any(token in text for token in ("咖啡", "书店", "茶", "文创", "创意", "艺术", "展览", "画廊")):
             return "coffee"
-        if any(token in text for token in ("公园", "湖", "树", "西湖", "景山")):
-            return "shade"
-        if any(token in text for token in ("街", "巷", "餐", "食", "胡同", "坊")):
-            return "street"
-        return "architecture"
+        if any(token in text for token in ("公园", "湖", "园林", "绿地", "滨江", "湿地", "山", "树", "西湖", "景山")):
+            return "green"
+        if any(token in text for token in ("餐", "饭", "小吃", "美食", "市场", "夜市", "街", "巷", "胡同", "坊", "里弄")):
+            return "food"
+        if any(token in text for token in ("建筑", "古建", "历史", "纪念", "会址", "博物馆", "美术馆", "大楼", "故宫", "文化", "寺", "塔")):
+            return "culture"
+        return "culture"
+
+    def _tags_for_point(self, point):
+        category = point.get("category_name") or "城市角落"
+        type_labels = {
+            "culture": "建筑人文",
+            "coffee": "书店咖啡",
+            "green": "公园绿地",
+            "food": "街巷餐饮",
+        }
+        route_count = int(point.get("route_count") or 0)
+        place_type = point.get("place_type") or self._place_type_for_point(point)
+        return [f"#{type_labels.get(place_type, '城市探索')}", f"#{category}", f"{route_count} 条路线经过"]
 
     def _apply_filters(self):
         if self.current_mood == "all":
             points = self.points
         else:
-            points = [point for point in self.points if self._mood_for_point(point) == self.current_mood]
+            points = [point for point in self.points if point.get("place_type") == self.current_mood]
 
         if self.heat_mode == "hidden":
             points = sorted(points, key=lambda item: (item.get("route_count", 0), -item.get("heat_percent", 0)))
@@ -553,19 +557,27 @@ class ExplorePage(QWidget):
 
     def _select_point(self, point):
         self.map.ensure_web_map_loaded()
-        if point.get("related_routes") is None:
+        poi_id = point.get("poi_id")
+        marker_key = point.get("marker_key") or (f"poi:{poi_id}" if poi_id is not None else None)
+        if poi_id is not None and point.get("related_routes") is None:
             try:
                 point["related_routes"] = self.route_service.list_routes_by_poi(
-                    point["poi_id"],
+                    poi_id,
                     limit=12,
                 )
             except Exception:
                 point["related_routes"] = []
+        elif poi_id is None:
+            point["related_routes"] = []
         self.bottom_sheet.show_point(point)
-        self.related_panel.set_routes(point.get("related_routes") or [])
-        self.related_panel.show()
+        if poi_id is not None:
+            self.related_panel.set_routes(point.get("related_routes") or [])
+            self.related_panel.show()
+        else:
+            self.related_panel.hide()
         self.stage.layout_controls()
-        self.map.select_poi(point["poi_id"])
+        if marker_key:
+            self.map.select_poi(marker_key)
 
     def _show_related_routes_for_route(self, route_id):
         self.open_route(route_id)
